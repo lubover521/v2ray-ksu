@@ -3,7 +3,7 @@
 # 纯 systemless：只写模块目录和 /data/adb/v2rayksu，不写 /system，不改 boot。
 
 ui_print "------------------------------"
-ui_print " V2Ray KSU v1.0.0"
+ui_print " V2Ray KSU v1.0.2"
 ui_print " Xray-core v26.11.9 (arm64)"
 ui_print "------------------------------"
 

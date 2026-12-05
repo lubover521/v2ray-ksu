@@ -17,7 +17,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"syscall"
 	"strconv"
 	"strings"
 	"sync"
@@ -57,37 +59,8 @@ type Node struct {
 type State struct {
 	Enabled      bool   `json:"enabled"`
 	ActiveNodeID string `json:"activeNodeId"`
-	Mode         string `json:"mode"` // global | perapp | direct
 	LastFailover string `json:"lastFailover,omitempty"`
 	Restarts     int    `json:"restarts"`
-}
-
-type AppsCfg struct {
-	Selected []string `json:"selected"` // 走代理的应用包名
-	Excluded []string `json:"excluded"` // 全局模式下排除的包名
-}
-
-// 默认排除：银行 / 支付类（用户可在 Web 里修改）
-var defaultExcluded = []string{
-	"com.eg.android.AlipayGphone", // 支付宝
-	"com.tencent.mm",              // 微信（含微信支付）
-	"com.unionpay",                // 云闪付
-	"com.icbc",                    // 工商银行
-	"com.ccb",                     // 建设银行
-	"com.abchina",                 // 农业银行
-	"com.chinamworld.main",        // 中国银行
-	"com.cmbchina.ccd",            // 招商银行
-	"com.psbc.mobile",             // 邮储银行
-	"com.cib",                     // 兴业银行
-	"com.spdb",                    // 浦发银行
-	"com.cgb",                     // 广发银行
-	"com.hxb",                     // 华夏银行
-	"com.citic",                   // 中信银行
-	"com.pingan",                  // 平安银行
-	"com.cmbc",                    // 民生银行
-	"com.bankcomm",                // 交通银行
-	"com.boc",                     // 中国银行（备用包名）
-	"com.tencent.mobileqq",        // QQ（含 QQ 钱包，默认排除以免支付风控）
 }
 
 // AppInfo 定义见 apps.go（包名、显示名、UID、是否系统应用、图标）
@@ -123,12 +96,7 @@ func writeJSON(path string, v interface{}) error {
 func loadState() State {
 	var s State
 	if err := readJSON(filepath.Join(*dataDir, "state.json"), &s); err != nil {
-		s = State{Enabled: false, Mode: "global"}
-	}
-	if s.Mode != "global" && s.Mode != "perapp" {
-		// 旧版本存过 "direct"：v1.0.1 已取消直连模式，统一回落到全局；
-		// 想直连请直接关掉顶部总开关
-		s.Mode = "global"
+		s = State{Enabled: false}
 	}
 	return s
 }
@@ -145,22 +113,6 @@ func loadNodes() []Node {
 
 func saveNodes(n []Node) { _ = writeJSON(filepath.Join(*dataDir, "nodes.json"), n) }
 
-func loadApps() AppsCfg {
-	var a AppsCfg
-	if err := readJSON(filepath.Join(*dataDir, "apps.json"), &a); err != nil {
-		return AppsCfg{Selected: []string{}, Excluded: append([]string{}, defaultExcluded...)}
-	}
-	if a.Excluded == nil {
-		a.Excluded = append([]string{}, defaultExcluded...)
-	}
-	if a.Selected == nil {
-		a.Selected = []string{}
-	}
-	return a
-}
-
-func saveApps(a AppsCfg) { _ = writeJSON(filepath.Join(*dataDir, "apps.json"), a) }
-
 func findNode(nodes []Node, id string) *Node {
 	for i := range nodes {
 		if nodes[i].ID == id {
@@ -168,6 +120,96 @@ func findNode(nodes []Node, id string) *Node {
 		}
 	}
 	return nil
+}
+
+// ---------- 自定义域名规则（v1.0.2） ----------
+
+// DomainRule：用户手动加的域名分流规则。Action 直连 direct / 走代理 proxy。
+// 优先级高于 IP 分流（geoip:cn / 私有地址），生成 Xray 配置时排在路由规则最前面。
+type DomainRule struct {
+	ID     string `json:"id"`
+	Domain string `json:"domain"` // example.com 或 *.example.com（小写、去空格、无协议无端口）
+	Action string `json:"action"` // direct | proxy
+}
+
+func loadRules() []DomainRule {
+	var r []DomainRule
+	if err := readJSON(filepath.Join(*dataDir, "rules.json"), &r); err != nil {
+		return []DomainRule{}
+	}
+	return r
+}
+
+func saveRules(r []DomainRule) { _ = writeJSON(filepath.Join(*dataDir, "rules.json"), r) }
+
+// normalizeDomain：去掉协议、路径、端口和空白，转小写。
+// "*.example.com" 保留前导 *.，其余原样返回规范化后的域名。
+func normalizeDomain(input string) string {
+	d := strings.TrimSpace(strings.ToLower(input))
+	d = strings.TrimPrefix(d, "http://")
+	d = strings.TrimPrefix(d, "https://")
+	if i := strings.Index(d, "/"); i >= 0 {
+		d = d[:i]
+	}
+	if i := strings.Index(d, ":"); i >= 0 {
+		d = d[:i]
+	}
+	return strings.Trim(d, ".")
+}
+
+var domainLabelRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+var domainTLDRe = regexp.MustCompile(`^[a-z]{2,63}$`)
+
+// validateDomain：校验用户输入的域名。支持精确域名 example.com 和
+// 通配符子域名 *.example.com。返回规范化后的域名或错误（中文提示）。
+func validateDomain(input string) (string, error) {
+	d := normalizeDomain(input)
+	if d == "" {
+		return "", fmt.Errorf("域名不能为空")
+	}
+	if len(d) > 253 {
+		return "", fmt.Errorf("域名太长（超过 253 个字符）")
+	}
+	if net.ParseIP(d) != nil {
+		return "", fmt.Errorf("这里只接受域名，IP 地址请走 IP 分流（不用手动加）")
+	}
+	wildcard := false
+	if strings.HasPrefix(d, "*.") {
+		wildcard = true
+		d = d[2:]
+		if d == "" {
+			return "", fmt.Errorf("通配符后面要跟域名，例如 *.example.com")
+		}
+	}
+	labels := strings.Split(d, ".")
+	if len(labels) < 2 {
+		return "", fmt.Errorf("域名格式不对，至少要像 example.com 这样带后缀")
+	}
+	if wildcard && len(labels) < 2 {
+		return "", fmt.Errorf("通配符域名至少要像 *.example.com 这样，不能只写 *.com")
+	}
+	for _, lb := range labels {
+		if !domainLabelRe.MatchString(lb) {
+			return "", fmt.Errorf("域名格式不对：%q 里有非法字符或标签过长", lb)
+		}
+	}
+	if !domainTLDRe.MatchString(labels[len(labels)-1]) {
+		return "", fmt.Errorf("域名后缀不对：%q 不是有效的域名后缀", labels[len(labels)-1])
+	}
+	if wildcard {
+		return "*." + d, nil
+	}
+	return d, nil
+}
+
+// xrayDomain：把用户规则转成 Xray 路由的 domain 写法。
+//   example.com   -> "full:example.com"（只匹配这个域名本身）
+//   *.example.com -> "domain:example.com"（匹配该域名及其全部子域名）
+func xrayDomain(d string) string {
+	if strings.HasPrefix(d, "*.") {
+		return "domain:" + strings.TrimPrefix(d, "*.")
+	}
+	return "full:" + d
 }
 
 // ---------- vmess:// 解析 ----------
@@ -319,7 +361,7 @@ func generateXrayConfig(node *Node) ([]byte, error) {
 			}
 			return "none"
 		}(),
-		"sockopt": map[string]interface{}{"tcpKeepAliveIdle": 60},
+		"sockopt": map[string]interface{}{"tcpKeepAliveIdle": 60, "mark": 1},
 	}
 	if node.Network == "ws" {
 		stream["wsSettings"] = map[string]interface{}{
@@ -344,8 +386,28 @@ func generateXrayConfig(node *Node) ([]byte, error) {
 			"allowInsecure": false,
 		}
 	}
-	// 路由：私有地址直连；国内 IP 直连（geoip:cn，需 geoip.dat；无文件时用内置大段 IP 兜底）
+	// 路由（优先级从高到低）：
+	//   1. 用户自定义域名规则（最高优先）：先按域名走，再看 IP。
+	//   2. 私有地址直连；国内 IP 直连（geoip:cn，需 geoip.dat；无文件时用内置大段 IP 兜底）
 	var rules []map[string]interface{}
+	var directDomains, proxyDomains []string
+	for _, r := range loadRules() {
+		if r.Action == "proxy" {
+			proxyDomains = append(proxyDomains, xrayDomain(r.Domain))
+		} else {
+			directDomains = append(directDomains, xrayDomain(r.Domain))
+		}
+	}
+	if len(directDomains) > 0 {
+		rules = append(rules, map[string]interface{}{
+			"type": "field", "domain": directDomains, "outboundTag": "direct",
+		})
+	}
+	if len(proxyDomains) > 0 {
+		rules = append(rules, map[string]interface{}{
+			"type": "field", "domain": proxyDomains, "outboundTag": "proxy",
+		})
+	}
 	rules = append(rules, map[string]interface{}{
 		"type": "field", "ip": []string{
 			"0.0.0.0/8", "10.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16",
@@ -393,9 +455,10 @@ func generateXrayConfig(node *Node) ([]byte, error) {
 					}},
 				}}},
 				"streamSettings": stream,
+				"sockopt":        map[string]interface{}{"mark": 1},
 				"mux":            map[string]interface{}{"enabled": true, "concurrency": 8},
 			},
-			{"tag": "direct", "protocol": "freedom"},
+			{"tag": "direct", "protocol": "freedom", "sockopt": map[string]interface{}{"mark": 1}},
 			{"tag": "block", "protocol": "blackhole"},
 		},
 		"routing": map[string]interface{}{
@@ -573,7 +636,7 @@ func appendLog(msg string) {
 	_, _ = f.WriteString(time.Now().Format("2006-01-02 15:04:05") + " " + msg + "\n")
 }
 
-// ---------- 应用列表见 apps.go（pm + AXML/ARSC 解析应用名与图标） ----------
+// v1.0.2：分应用已取消，apps.go（应用名/图标解析）已删除，不再有应用列表。
 
 // ---------- iptables（透明代理分流） ----------
 
@@ -586,7 +649,10 @@ func iptablesCmd() string {
 	return "iptables"
 }
 
-// 生成并执行分流规则；mode=direct 时只清理
+// 生成并执行分流规则（v1.0.2：分应用已取消，只有自动分流）
+// 全部 TCP 流量进 V2RAY 链，Xray 按路由自动分流：私有地址直连、国内 IP 直连、国外走节点。
+// 不再用 owner 匹配做任何分流。Xray 自身出站流量靠 sockopt mark=1
+// 打标，iptables 在 OUTPUT 链先放行 mark=1 的包，避免它被重定向回自己造成环路。
 func applyIptables() error {
 	st := loadState()
 	ipt := iptablesCmd()
@@ -594,7 +660,6 @@ func applyIptables() error {
 	if !st.Enabled {
 		return nil
 	}
-	apps := loadApps()
 	lines := []string{
 		ipt + " -t nat -N V2RAY 2>/dev/null || " + ipt + " -t nat -F V2RAY",
 		ipt + " -t nat -A V2RAY -d 127.0.0.0/8 -j RETURN",
@@ -603,34 +668,14 @@ func applyIptables() error {
 		ipt + " -t nat -A V2RAY -d 192.168.0.0/16 -j RETURN",
 		ipt + " -t nat -A V2RAY -d 169.254.0.0/16 -j RETURN",
 		ipt + " -t nat -A V2RAY -p tcp -j REDIRECT --to-ports 12345",
-	}
-	if st.Mode == "global" {
-		// 全局：除 root(0)/system(1000)/radio(1001) 和排除应用外全部走代理
-		lines = append(lines,
-			ipt+" -t nat -A OUTPUT -p tcp -m owner --uid-owner 0 -j RETURN",
-			ipt+" -t nat -A OUTPUT -p tcp -m owner --uid-owner 1000 -j RETURN",
-			ipt+" -t nat -A OUTPUT -p tcp -m owner --uid-owner 1001 -j RETURN",
-		)
-		for _, uid := range resolveUIDs(apps.Excluded) {
-			lines = append(lines, fmt.Sprintf("%s -t nat -A OUTPUT -p tcp -m owner --uid-owner %d -j RETURN", ipt, uid))
-		}
-		lines = append(lines, ipt+" -t nat -A OUTPUT -p tcp -j V2RAY")
-	} else { // perapp
-		for _, uid := range resolveUIDs(apps.Selected) {
-			lines = append(lines, fmt.Sprintf("%s -t nat -A OUTPUT -p tcp -m owner --uid-owner %d -j V2RAY", ipt, uid))
-		}
+		// 放行 Xray 自身（mark=1）的出站流量，其余全部进代理链
+		ipt + " -t nat -A OUTPUT -p tcp -m mark --mark 1 -j RETURN",
+		ipt + " -t nat -A OUTPUT -p tcp -j V2RAY",
 	}
 	script := filepath.Join(*dataDir, "iptables_apply.sh")
 	if err := os.WriteFile(script, []byte("#!/system/bin/sh\n"+strings.Join(lines, "\n")+"\n"), 0755); err != nil {
 		return err
 	}
-	// 写一份纯 UID 列表，供 scripts/apply_iptables.sh 手动使用
-	var uidLines []string
-	for _, uid := range resolveUIDs(apps.Selected) {
-		uidLines = append(uidLines, strconv.Itoa(uid))
-	}
-	_ = os.WriteFile(filepath.Join(*dataDir, "apps_uids.txt"), []byte(strings.Join(uidLines, "\n")+"\n"), 0644)
-	_ = os.WriteFile(filepath.Join(*dataDir, "mode.txt"), []byte(st.Mode+"\n"), 0644)
 	out, err := exec.Command("sh", script).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("iptables 应用失败: %v: %s", err, string(out))
@@ -641,6 +686,7 @@ func applyIptables() error {
 func clearIptables() {
 	ipt := iptablesCmd()
 	for _, c := range []string{
+		ipt + " -t nat -D OUTPUT -p tcp -m mark --mark 1 -j RETURN 2>/dev/null",
 		ipt + " -t nat -D OUTPUT -p tcp -j V2RAY 2>/dev/null",
 		ipt + " -t nat -F V2RAY 2>/dev/null",
 		ipt + " -t nat -X V2RAY 2>/dev/null",
@@ -672,11 +718,28 @@ func chainTraffic() (bytes, packets int64) {
 
 // ---------- 测速 ----------
 
+// markedDialContext：后端自身的出站连接（节点延迟拨测、订阅拉取）打上
+// SO_MARK=1，iptables 会放行，不会被透明代理重定向；否则后端自己的
+// 拨测会被送进 Xray，测出来的就不是节点直连延迟了。
+func markedDialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	d := &net.Dialer{
+		Timeout: 5 * time.Second,
+		Control: func(network, address string, c syscall.RawConn) error {
+			var serr error
+			_ = c.Control(func(fd uintptr) {
+				serr = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_MARK, 1)
+			})
+			return serr
+		},
+	}
+	return d.DialContext(ctx, network, address)
+}
+
 func tcpLatency(host string, port int) (int, error) {
 	var best int = -1
 	for i := 0; i < 3; i++ {
 		start := time.Now()
-		c, err := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(port)), 5*time.Second)
+		c, err := markedDialContext(context.Background(), "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 		if err != nil {
 			continue
 		}
@@ -926,7 +989,7 @@ func apiStatus(w http.ResponseWriter, r *http.Request) {
 		uptime = time.Since(xrayStarted).Round(time.Second).String()
 	}
 	writeJSONResp(w, map[string]interface{}{
-		"enabled": st.Enabled, "mode": st.Mode, "xrayRunning": xrayRunning(),
+		"enabled": st.Enabled, "mode": "auto", "routing": "auto", "xrayRunning": xrayRunning(),
 		"uptime": uptime, "xrayVersion": xrayVersion,
 		"activeNode": cur, "selectedNode": cur, "selectedNodeId": st.ActiveNodeID,
 		"noNode":    cur == nil,
@@ -971,6 +1034,9 @@ func apiToggle(w http.ResponseWriter, r *http.Request) {
 	writeJSONResp(w, map[string]interface{}{"ok": true, "enabled": req.Enabled})
 }
 
+// apiMode：v1.0.2 已取消模式切换。兼容保留接口：
+//   - "auto" / "global"：返回 ok，mode=auto（开着就是自动分流）
+//   - "perapp" / "direct" 等：400，分应用已取消。
 func apiMode(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Mode string `json:"mode"`
@@ -978,20 +1044,11 @@ func apiMode(w http.ResponseWriter, r *http.Request) {
 	if !readBody(w, r, &req) {
 		return
 	}
-	if req.Mode != "global" && req.Mode != "perapp" {
-		http.Error(w, "mode 只能是 global/perapp（直连模式已取消，想直连请关掉总开关）", 400)
+	if req.Mode == "auto" || req.Mode == "global" {
+		writeJSONResp(w, map[string]interface{}{"ok": true, "mode": "auto"})
 		return
 	}
-	st := loadState()
-	st.Mode = req.Mode
-	saveState(st)
-	if st.Enabled {
-		if err := applyIptables(); err != nil {
-			writeJSONResp(w, map[string]interface{}{"ok": true, "warning": err.Error()})
-			return
-		}
-	}
-	writeJSONResp(w, map[string]interface{}{"ok": true, "mode": req.Mode})
+	http.Error(w, "分应用模式已在 v1.0.2 取消：开着就是自动分流（国内直连，国外走代理），没有模式可切", 400)
 }
 
 func apiNodes(w http.ResponseWriter, r *http.Request) {
@@ -1072,7 +1129,8 @@ func apiSubscribe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hreq.Header.Set("User-Agent", "v2ray-ksu/1.0")
-	resp, err := http.DefaultClient.Do(hreq)
+	tr := &http.Transport{DialContext: markedDialContext}
+	resp, err := (&http.Client{Transport: tr}).Do(hreq)
 	if err != nil {
 		writeJSONResp(w, map[string]interface{}{"ok": false, "error": err.Error()})
 		return
@@ -1211,34 +1269,80 @@ func apiAutoSelect(w http.ResponseWriter, r *http.Request) {
 	writeJSONResp(w, map[string]interface{}{"ok": true, "node": best, "score": scoreOf(best)})
 }
 
-func apiApps(w http.ResponseWriter, r *http.Request) {
+// apiRules：自定义域名规则的增删改查。
+//   GET    /api/rules              列出全部规则
+//   POST   /api/rules {domain, action}  添加；同一域名已存在时改为更新它的动作
+//   DELETE /api/rules?id=xxx      删除
+// 增删改后如果服务正在运行，立即重启 Xray 应用新规则。
+func apiRules(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		if r.URL.Query().Get("refresh") == "1" {
-			clearAppsCache()
-		}
-		cfg := loadApps()
-		writeJSONResp(w, map[string]interface{}{
-			"apps": cfg.Selected, "excluded": cfg.Excluded,
-			"installed": listApps(), "defaultExcluded": defaultExcluded,
-		})
+		writeJSONResp(w, map[string]interface{}{"rules": loadRules()})
 	case http.MethodPost:
 		var req struct {
-			Selected []string `json:"selected"`
-			Excluded []string `json:"excluded"`
+			Domain string `json:"domain"`
+			Action string `json:"action"`
 		}
 		if !readBody(w, r, &req) {
 			return
 		}
-		cfg := loadApps()
-		if req.Selected != nil {
-			cfg.Selected = req.Selected
+		domain, err := validateDomain(req.Domain)
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
 		}
-		if req.Excluded != nil {
-			cfg.Excluded = req.Excluded
+		if req.Action != "direct" && req.Action != "proxy" {
+			http.Error(w, "动作只能是 direct（直连）或 proxy（走代理）", 400)
+			return
 		}
-		saveApps(cfg)
+		rules := loadRules()
+		updated := false
+		var rule DomainRule
+		for i := range rules {
+			if rules[i].Domain == domain {
+				rules[i].Action = req.Action
+				rule, updated = rules[i], true
+				break
+			}
+		}
+		if !updated {
+			rule = DomainRule{ID: newID(), Domain: domain, Action: req.Action}
+			rules = append(rules, rule)
+		}
+		saveRules(rules)
 		if st := loadState(); st.Enabled {
+			if err := startXray(); err != nil {
+				writeJSONResp(w, map[string]interface{}{"ok": false, "error": "规则已保存，但重启 Xray 失败: " + err.Error()})
+				return
+			}
+			applyIptables()
+		}
+		writeJSONResp(w, map[string]interface{}{"ok": true, "rule": rule, "updated": updated})
+	case http.MethodDelete:
+		id := r.URL.Query().Get("id")
+		rules := loadRules()
+		var kept []DomainRule
+		removed := false
+		for _, ru := range rules {
+			if ru.ID == id {
+				removed = true
+				continue
+			}
+			kept = append(kept, ru)
+		}
+		if !removed {
+			http.Error(w, "规则不存在", 404)
+			return
+		}
+		if kept == nil {
+			kept = []DomainRule{}
+		}
+		saveRules(kept)
+		if st := loadState(); st.Enabled {
+			if err := startXray(); err != nil {
+				writeJSONResp(w, map[string]interface{}{"ok": false, "error": "规则已删除，但重启 Xray 失败: " + err.Error()})
+				return
+			}
 			applyIptables()
 		}
 		writeJSONResp(w, map[string]interface{}{"ok": true})
@@ -1254,13 +1358,13 @@ func apiBackup(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", "attachment; filename=v2ray-ksu-backup.json")
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
 			"app": "v2ray-ksu", "version": 1, "exportedAt": time.Now().Format(time.RFC3339),
-			"state": loadState(), "nodes": loadNodes(), "apps": loadApps(),
+			"state": loadState(), "nodes": loadNodes(), "rules": loadRules(),
 		})
 	case http.MethodPost:
 		var req struct {
-			Nodes []Node  `json:"nodes"`
-			Apps  AppsCfg `json:"apps"`
-			State *State  `json:"state"`
+			Nodes []Node       `json:"nodes"`
+			Rules []DomainRule `json:"rules"`
+			State *State       `json:"state"`
 		}
 		if !readBody(w, r, &req) {
 			return
@@ -1273,11 +1377,28 @@ func apiBackup(w http.ResponseWriter, r *http.Request) {
 			}
 			saveNodes(req.Nodes)
 		}
-		saveApps(req.Apps)
+		if req.Rules != nil {
+			var clean []DomainRule
+			for _, ru := range req.Rules {
+				d, err := validateDomain(ru.Domain)
+				if err != nil || (ru.Action != "direct" && ru.Action != "proxy") {
+					continue
+				}
+				if ru.ID == "" {
+					ru.ID = newID()
+				}
+				ru.Domain = d
+				clean = append(clean, ru)
+			}
+			if clean == nil {
+				clean = []DomainRule{}
+			}
+			saveRules(clean)
+		}
 		if req.State != nil {
 			saveState(*req.State)
 		}
-		writeJSONResp(w, map[string]interface{}{"ok": true, "nodes": len(req.Nodes)})
+		writeJSONResp(w, map[string]interface{}{"ok": true, "nodes": len(req.Nodes), "rules": len(req.Rules)})
 	default:
 		http.Error(w, "method not allowed", 405)
 	}
@@ -1308,6 +1429,11 @@ func main() {
 	flag.Parse()
 	_ = os.MkdirAll(*dataDir, 0755)
 	_ = os.MkdirAll(filepath.Join(*dataDir, "log"), 0755)
+	// v1.0.2 迁移：分应用已取消，删掉旧版残留的分应用数据（节点/状态不受影响）
+	_ = os.Remove(filepath.Join(*dataDir, "apps.json"))
+	_ = os.Remove(filepath.Join(*dataDir, "apps_cache.json"))
+	_ = os.Remove(filepath.Join(*dataDir, "apps_uids.txt"))
+	_ = os.RemoveAll(filepath.Join(*dataDir, "icons"))
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/status", apiStatus)
@@ -1320,8 +1446,7 @@ func main() {
 	mux.HandleFunc("/api/speedtest", apiSpeedtest)
 	mux.HandleFunc("/api/testall", apiTestAll)
 	mux.HandleFunc("/api/autoselect", apiAutoSelect)
-	mux.HandleFunc("/api/apps", apiApps)
-	mux.HandleFunc("/api/icon", apiIcon)
+	mux.HandleFunc("/api/rules", apiRules)
 	mux.HandleFunc("/api/backup", apiBackup)
 	mux.HandleFunc("/api/logs", apiLogs)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

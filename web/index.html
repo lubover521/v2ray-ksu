@@ -68,10 +68,6 @@ header p{color:var(--muted);font-size:12px}
 .flag{width:24px;height:16px;border-radius:3px;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.18);vertical-align:-3px}
 .flag.big{width:28px;height:19px}
 /* 分段模式 */
-.seg{display:flex;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:4px;gap:4px}
-.seg button{flex:1;border:0;background:transparent;color:var(--muted);padding:9px 4px;border-radius:9px;font-size:14px;cursor:pointer;transition:.15s}
-.seg button.active{background:var(--accent);color:#fff;font-weight:600}
-.seg button:active{transform:scale(.97)}
 /* 按钮 */
 .btn{border:0;border-radius:11px;padding:11px 16px;font-size:14px;font-weight:600;cursor:pointer;transition:.15s;background:var(--accent);color:#fff}
 .btn:active{transform:scale(.96);opacity:.9}
@@ -106,19 +102,9 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
 .checkrow{display:flex;align-items:center;gap:8px;padding:6px 0}
 .checkrow input{width:18px;height:18px;accent-color:var(--accent)}
 /* 应用列表 */
-.search{margin-bottom:10px}
-.apptabs{display:flex;gap:8px;margin-bottom:10px}
-.apptabs button{flex:1;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--muted);font-size:13px;cursor:pointer}
-.apptabs button.active{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
-.applist{max-height:360px;overflow-y:auto}
-.appitem{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line);cursor:pointer}
-.appitem:last-child{border-bottom:0}
-.appitem input{width:19px;height:19px;flex:none;accent-color:var(--accent)}
-.appicon{width:38px;height:38px;border-radius:10px;flex:none;object-fit:cover;background:var(--card2)}
-.avatar{width:38px;height:38px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;color:#fff}
-.appitem .pk{font-size:12px;color:var(--muted);word-break:break-all}
-.appitem .lb{font-size:14px;font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.appitem .grow{flex:1;min-width:0}
+.ruleitem{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px solid var(--line)}
+.ruleitem:last-child{border-bottom:0}
+.ruleitem .grow{flex:1;min-width:0;word-break:break-all}
 /* 弹窗 */
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:flex-end;justify-content:center;z-index:50}
 .modal.open{display:flex}
@@ -168,14 +154,12 @@ pre#logs{background:var(--log-bg);border:1px solid var(--line);border-radius:12p
   <div class="muted" style="margin-top:10px" id="stExtra">Socks 10808 · HTTP 10809 · 透明代理 12345 · Web 2019</div>
 </div>
 
-<!-- 模式 -->
+<!-- 自动分流说明（v1.0.2：分应用已取消） -->
 <div class="card">
-  <h2>代理模式 <span id="modeHint">全局：除排除应用外全部走代理</span></h2>
-  <div class="seg" id="modeSeg">
-    <button data-mode="global">全局代理</button>
-    <button data-mode="perapp">分应用</button>
-  </div>
-  <p class="muted" style="margin-top:10px">想直连就直接关掉顶部总开关，服务停掉就是直连（直连模式已取消）。</p>
+  <h2>自动分流 <span>全局快路径</span></h2>
+  <p style="font-size:15px;font-weight:600">开着就是自动分流：国内直连，国外走代理。</p>
+  <p class="muted" style="margin-top:8px">没有模式可切，也没有分应用。v1.0.2 取消分应用就是因为实测分应用慢：它要对每个包按应用匹配，拖慢了速度。现在全部流量只走一条全局透明代理快路径（见下方自定义规则），由 Xray 按 IP 自动分流。</p>
+  <p class="muted" style="margin-top:6px">想直连就直接关掉顶部总开关，服务停掉就是直连。</p>
 </div>
 
 <!-- 节点 -->
@@ -189,21 +173,17 @@ pre#logs{background:var(--log-bg);border:1px solid var(--line);border-radius:12p
   <div id="nodes"><div class="empty">加载中…</div></div>
 </div>
 
-<!-- 分应用 -->
+<!-- 自定义规则 -->
 <div class="card">
-  <h2>分应用代理 <span id="appCount"></span></h2>
-  <div class="muted" style="margin-bottom:10px">仅在「分应用」模式下生效。勾选的应用走代理，其余直连。全局模式下用下面的排除列表。</div>
-  <div class="apptabs" id="appTabs">
-    <button data-f="all" class="active" onclick="setAppFilter('all',this)">全部</button>
-    <button data-f="user" onclick="setAppFilter('user',this)">用户应用</button>
-    <button data-f="system" onclick="setAppFilter('system',this)">系统应用</button>
+  <h2>自定义规则 <span id="ruleCount"></span></h2>
+  <p class="muted" style="margin-bottom:10px">默认按 IP 自动分流（私有地址直连、国内 IP 直连、国外走代理）。这里是手动补充：个别网站判错了，就在这里按域名纠正，<b style="color:var(--text)">自定义域名规则优先级最高</b>，先按域名走，再按 IP 分流。</p>
+  <div class="grid2">
+    <div><label style="margin-top:0">域名</label><input id="ruleDomain" placeholder="例如：example.com 或 *.example.com"></div>
+    <div><label style="margin-top:0">动作</label><select id="ruleAction"><option value="direct">直连</option><option value="proxy">走代理</option></select></div>
   </div>
-  <input class="search" id="appSearch" placeholder="搜索应用名或包名…" oninput="renderApps()">
-  <div class="applist" id="apps"><div class="empty">加载中…</div></div>
-  <div class="btnrow" style="margin-top:12px"><button class="btn" onclick="saveApps()">保存应用选择</button></div>
-  <label>排除应用（全局模式不走代理，银行/支付类默认已排除，每行一个包名）</label>
-  <textarea id="excluded" rows="4" placeholder="com.eg.android.AlipayGphone"></textarea>
-  <div class="btnrow" style="margin-top:10px"><button class="btn ghost" onclick="saveExcluded()">保存排除列表</button></div>
+  <p class="muted" style="margin-top:8px">精确域名只匹配本身（如 example.com）；<b style="color:var(--text)">*.example.com</b> 匹配该域名及全部子域名。只接受域名，不接受 IP 地址。</p>
+  <div class="btnrow" style="margin-top:10px"><button class="btn" onclick="addRule()">+ 添加规则</button></div>
+  <div id="rules" style="margin-top:12px"><div class="empty">加载中…</div></div>
 </div>
 
 <!-- 备份 / 日志 -->
@@ -268,7 +248,7 @@ pre#logs{background:var(--log-bg);border:1px solid var(--line);border-radius:12p
 
 <div id="toast"></div>
 <script>
-let S=null, NODES=[], APPS=[], SEL=new Set(), EXC=[], APPFILTER='all';
+let S=null, NODES=[], RULES=[];
 const $=id=>document.getElementById(id);
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600)}
 async function api(p,m,b){const r=await fetch(p,{method:m||'GET',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});let j=null;try{j=await r.json()}catch(e){}if(!r.ok)throw new Error((j&&j.error)||r.statusText);return j}
@@ -363,8 +343,6 @@ function updateStatusCard(){
   $('stTraffic').textContent=fmtBytes(S.trafficBytes);
   $('stUptime').textContent=S.uptime||'—';
   $('stExtra').textContent='Socks 10808 · HTTP 10809 · 透明代理 12345 · Web 2019'+(S.lastFailover?' · 上次故障切换：'+S.lastFailover:'');
-  document.querySelectorAll('#modeSeg button').forEach(b=>b.classList.toggle('active',b.dataset.mode===S.mode));
-  $('modeHint').textContent=S.mode==='global'?'全局：除排除应用外全部走代理':'分应用：仅勾选的应用走代理';
 }
 async function refresh(){
   try{S=await api('/api/status')}catch(e){$('verBadge').innerHTML='<span class="pill bad">后端未连接</span>';return}
@@ -406,7 +384,6 @@ async function autoSelect(){const b=$('btnAuto');b.disabled=true;b.textContent='
 $('toggle').addEventListener('change',async e=>{
   if(!S||!(S.selectedNode||S.activeNode)){toast('请先添加并选择一个节点');e.target.checked=false;return}
   try{const r=await api('/api/toggle','POST',{enabled:e.target.checked});if(!r.ok){toast('失败：'+(r.error||''));e.target.checked=!e.target.checked}else toast(e.target.checked?'服务已开启':'服务已停止')}catch(err){toast('失败：'+err.message);e.target.checked=!e.target.checked}refresh()});
-document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=async()=>{try{await api('/api/mode','POST',{mode:b.dataset.mode});toast('已切换到'+b.textContent)}catch(e){toast('切换失败：'+e.message)}refresh()});
 function openAdd(){$('addModal').classList.add('open')}
 function closeAdd(){$('addModal').classList.remove('open')}
 function showTab(t){['link','manual','sub'].forEach(x=>{$('tab'+x[0].toUpperCase()+x.slice(1)).classList.toggle('active',x===t);$('pane'+x[0].toUpperCase()+x.slice(1)).style.display=x===t?'block':'none'})}
@@ -418,38 +395,30 @@ async function addManual(){
 }
 async function importSub(){const u=$('subUrl').value.trim();if(!u)return toast('请先填写订阅链接');try{const r=await api('/api/subscribe','POST',{url:u});toast('订阅导入完成，新增 '+r.added+' 个节点');closeAdd();refresh()}catch(e){toast('订阅失败：'+e.message)}}
 
-/* ---------- 分应用：图标 / 应用名 / 系统筛选 ---------- */
-function avatarColor(pkg){let h=0;for(let i=0;i<pkg.length;i++)h=(h*31+pkg.charCodeAt(i))>>>0;const hues=[210,260,160,20,340,190,280,0];return 'hsl('+hues[h%hues.length]+' 60% 45%)'}
-function appIconHTML(a){
-  const first=(a.label||a.package||'?').trim().charAt(0)||'?';
-  if(a.hasIcon&&a.iconUrl){
-    return '<img class="appicon" src="'+esc(a.iconUrl)+'" alt="" loading="lazy" onerror="this.outerHTML=\'<span class=&quot;avatar&quot; style=&quot;background:'+avatarColor(a.package)+'&quot;>'+esc(first)+'</span>\'">';
-  }
-  return '<span class="avatar" style="background:'+avatarColor(a.package)+'">'+esc(first)+'</span>';
+/* ---------- 自定义域名规则 ---------- */
+async function loadRules(){
+  try{const d=await api('/api/rules');RULES=d.rules||[];renderRules()}catch(e){$('rules').innerHTML='<div class="empty">规则加载失败：'+esc(e.message)+'</div>'}
 }
-function setAppFilter(f,btn){APPFILTER=f;document.querySelectorAll('#appTabs button').forEach(b=>b.classList.toggle('active',b===btn));renderApps()}
-async function loadAppsData(){
-  try{const d=await api('/api/apps');APPS=d.installed||[];SEL=new Set(d.apps||[]);EXC=d.excluded||[];$('excluded').value=EXC.join('\n');renderApps()}catch(e){$('apps').innerHTML='<div class="empty">应用列表加载失败（需在手机上运行）</div>'}
+function renderRules(){
+  $('ruleCount').textContent=RULES.length+' 条';
+  if(!RULES.length){$('rules').innerHTML='<div class="empty">还没有自定义规则。默认按 IP 自动分流，需要纠正个别网站时再在这里加。</div>';return}
+  $('rules').innerHTML=RULES.map(r=>`<div class="ruleitem"><span class="grow"><b>${esc(r.domain)}</b> <span class="pill ${r.action==='direct'?'on':'fast'}">${r.action==='direct'?'直连':'走代理'}</span></span><button class="btn ghost small" onclick="toggleRule('${r.id}','${r.action==='direct'?'proxy':'direct'}')">改为${r.action==='direct'?'走代理':'直连'}</button><button class="btn danger small" onclick="delRule('${r.id}')">删除</button></div>`).join('');
 }
-function renderApps(){
-  const q=($('appSearch').value||'').toLowerCase();
-  const list=APPS.filter(a=>{
-    if(APPFILTER==='user'&&a.system)return false;
-    if(APPFILTER==='system'&&!a.system)return false;
-    if(!q)return true;
-    return (a.label||'').toLowerCase().includes(q)||a.package.toLowerCase().includes(q);
-  });
-  const sysCount=APPS.filter(a=>a.system).length;
-  $('appCount').textContent='已选 '+SEL.size+' 个 / 共 '+APPS.length+' 个（系统 '+sysCount+' 个）';
-  $('apps').innerHTML=list.slice(0,400).map(a=>`<label class="appitem">${appIconHTML(a)}<input type="checkbox" data-pkg="${esc(a.package)}" ${SEL.has(a.package)?'checked':''} onchange="toggleApp('${esc(a.package)}',this.checked)"><span class="grow"><span class="lb">${esc(a.label)}${a.system?' <span class="pill sys">系统</span>':''}</span><br><span class="pk">${esc(a.package)}${a.uid?' · UID '+a.uid:''}</span></span></label>`).join('')||'<div class="empty">没有匹配的应用</div>';
+async function addRule(){
+  const domain=$('ruleDomain').value.trim();
+  const action=$('ruleAction').value;
+  if(!domain)return toast('请先填写域名，例如 example.com 或 *.example.com');
+  try{const r=await api('/api/rules','POST',{domain,action});toast(r.updated?'规则已更新：'+r.rule.domain:'规则已添加：'+r.rule.domain+'（已立即生效）');$('ruleDomain').value='';loadRules()}catch(e){toast('添加失败：'+e.message)}
 }
-function toggleApp(p,on){on?SEL.add(p):SEL.delete(p);$('appCount').textContent='已选 '+SEL.size+' 个 / 共 '+APPS.length+' 个'}
-async function saveApps(){try{await api('/api/apps','POST',{selected:[...SEL]});toast('应用选择已保存')}catch(e){toast('保存失败：'+e.message)}}
-async function saveExcluded(){const list=$('excluded').value.split('\n').map(s=>s.trim()).filter(Boolean);try{await api('/api/apps','POST',{excluded:list});toast('排除列表已保存')}catch(e){toast('保存失败：'+e.message)}}
+async function toggleRule(id,action){
+  const r=RULES.find(x=>x.id===id);if(!r)return;
+  try{await api('/api/rules','POST',{domain:r.domain,action});toast('已改为'+(action==='direct'?'直连':'走代理')+'，已立即生效');loadRules()}catch(e){toast('修改失败：'+e.message)}
+}
+async function delRule(id){if(!confirm('确定删除这条规则吗？'))return;try{await api('/api/rules?id='+encodeURIComponent(id),'DELETE');toast('规则已删除，已立即生效');loadRules()}catch(e){toast('删除失败：'+e.message)}}
 async function exportBackup(){try{const r=await fetch('/api/backup');const b=await r.blob();const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='v2ray-ksu-backup.json';a.click();toast('备份已下载')}catch(e){toast('导出失败：'+e.message)}}
 async function importBackupFile(inp){const f=inp.files[0];if(!f)return;try{const t=await f.text();const j=JSON.parse(t);const r=await api('/api/backup','POST',j);toast('备份已导入，节点 '+r.nodes+' 个');refresh()}catch(e){toast('导入失败：'+e.message)}inp.value=''}
 async function loadLogs(){try{const d=await api('/api/logs');$('logs').textContent=d.logs||'（暂无日志）'}catch(e){$('logs').textContent='日志加载失败：'+e.message}}
-refresh();loadAppsData();
+refresh();loadRules();
 </script>
 </body>
 </html>
