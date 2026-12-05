@@ -44,14 +44,15 @@ header p{color:var(--muted);font-size:12px;line-height:1.4;margin-top:3px;letter
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .muted{color:var(--muted);font-size:13px}
 .big{font-size:22px;font-weight:700}
-/* 首页大状态（v1.0.8）：运行中/已停止一眼可见——状态圆点 + 大字号彩色字 + 右侧徽标 */
+/* 首页大状态（v1.0.9）：运行中/已停止一眼可见——状态圆点 + 大字号彩色字，开关在同一行右侧 */
 .svc-banner{display:flex;align-items:center;gap:12px}
 .svc-banner .big{font-size:26px}
+.svc-banner .svc-txt{flex:1;min-width:0}
 .sdot{width:14px;height:14px;border-radius:50%;flex:none;background:#64748b}
 .svc-banner.on .sdot{background:var(--green);box-shadow:0 0 0 5px rgba(34,197,94,.18)}
 .svc-banner.on .big{color:var(--green)}
 .svc-banner.off .big{color:var(--muted)}
-.svc-banner .pill{margin-left:auto}
+.svc-banner .switch{margin-left:auto}
 .pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600}
 .pill.on{background:rgba(34,197,94,.15);color:#4ade80}
 :root[data-theme="light"] .pill.on{color:#15803d}
@@ -72,19 +73,34 @@ header p{color:var(--muted);font-size:12px;line-height:1.4;margin-top:3px;letter
 .switch input:checked+.slider:before{transform:translateX(26px)}
 .switch:active .slider{opacity:.85}
 .stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:14px}
+.stats.cols2{grid-template-columns:1fr 1fr}
 .stat{background:var(--card2);border-radius:12px;padding:10px 12px}
 .stat b{display:block;font-size:16px}
 .stat span{color:var(--muted);font-size:12px}
-/* 当前节点块 */
-.curnode{margin-top:14px;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px}
-.curnode .nm{font-weight:700;font-size:16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.curnode .dt{color:var(--muted);font-size:13px;margin-top:4px;word-break:break-all}
-.curnode .sp{font-size:13px;font-weight:700;margin-top:6px}
-.curnode .sp.good{color:#4ade80}.curnode .sp.mid{color:#fbbf24}.curnode .sp.bad{color:#f87171}
-:root[data-theme="light"] .curnode .sp.good{color:#15803d}
-:root[data-theme="light"] .curnode .sp.mid{color:#b45309}
-:root[data-theme="light"] .curnode .sp.bad{color:#b91c1c}
-.curnode.none{border-style:dashed}
+/* 使用中的节点下拉框（v1.0.11）：胶囊按钮 + 弹出列表，与模式选择器、底部菜单栏同一套样式语言 */
+.nodesel{position:relative;margin-top:14px}
+.nodesel-btn{width:100%;display:flex;align-items:center;gap:8px;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;color:var(--text);font-size:15px;font-weight:700;cursor:pointer;text-align:left;transition:border-color .15s,transform .15s}
+.nodesel-btn:hover{border-color:#334155}
+.nodesel-btn:active{transform:scale(.99)}
+.nodesel-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nodesel-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.nodesel-main .nodesel-name{flex:none}
+.nodesel-sub{font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nodesel-chev{flex:none;color:var(--muted);font-size:13px;line-height:1;transition:transform .15s}
+.nodesel.open .nodesel-chev{transform:rotate(180deg)}
+.nodesel-menu{display:none;position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 28px rgba(0,0,0,.35);max-height:320px;overflow-y:auto;padding:6px}
+.nodesel.open .nodesel-menu{display:block}
+.nodesel-item{display:flex;align-items:center;gap:10px;padding:13px 12px;border-radius:10px;cursor:pointer;font-size:14px}
+.nodesel-item:active{background:var(--card2)}
+.nodesel-item.active{background:rgba(79,140,255,.12)}
+.nodesel-item .ck{width:20px;flex:none;text-align:center;color:var(--accent);font-weight:800}
+.nodesel-item .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nodesel-item>.nm{flex:1;min-width:0}
+.nodesel-item-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.nodesel-item-txt .nm{font-size:15px}
+.nodesel-item-txt .sub{font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nodesel-item.failed .nm{color:var(--muted)}
+.nodesel-empty{padding:14px;text-align:center;color:var(--muted);font-size:13px}
 /* 分段模式 */
 /* 按钮 */
 .btn{border:0;border-radius:11px;padding:11px 16px;font-size:14px;font-weight:600;cursor:pointer;transition:.15s;background:var(--accent);color:#fff}
@@ -143,11 +159,21 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
 pre#logs{background:var(--log-bg);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:12px;color:var(--log-text);white-space:pre-wrap;word-break:break-all;max-height:220px;overflow-y:auto;max-width:100%;font-family:ui-monospace,Menlo,Consolas,monospace}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--toast-bg);border:1px solid var(--line);color:var(--text);padding:11px 18px;border-radius:99px;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:99;max-width:92vw;text-align:center}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
-/* 模式切换：三段式（全局 / 代理 / 直连） */
-.seg{display:flex;gap:6px}
-.seg button{flex:1;padding:9px 4px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--muted);font-size:14px;font-weight:600;cursor:pointer;transition:.15s}
-.seg button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
-.seg button:active{transform:scale(.97)}
+/* 首页双卡片（v1.0.12）：代理模式 + 多路复用同一行；卡片内标题在上、控件在下，控件底部对齐 */
+.home-cards2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.mini-card{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:16px 14px;min-width:0;display:flex;flex-direction:column;justify-content:space-between;align-items:center;text-align:center}
+.mini-title{font-size:14px;font-weight:700;margin-bottom:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini-card .ddwrap{width:100%}
+.mini-card .nodesel-btn{justify-content:center}
+.mini-card .nodesel-name{flex:none;max-width:calc(100% - 24px)}
+.ddwrap{position:relative}
+.ddwrap .nodesel-btn{padding:10px 12px;font-size:14px}
+.ddwrap.open .nodesel-menu{display:block}
+.ddwrap.open .nodesel-chev{transform:rotate(180deg)}
+/* 首页间距（v1.0.13：卡片放宽松一点，回到默认间距；底部多余留白用负边距抵掉，只影响首页） */
+#view-home .card{padding:16px}
+#view-home .nodesel-btn{padding-top:13px;padding-bottom:13px}
+#view-home{margin-bottom:-80px}
 /* 诊断：响应式布局 + 横向滚动的 pre（v1.0.5） */
 .diag-rows{display:grid;grid-template-columns:1fr;gap:0}
 .diag-row{padding:5px 0;border-bottom:1px solid var(--line);font-size:13.5px;word-break:break-word;overflow-wrap:break-word;min-width:0}
@@ -155,6 +181,12 @@ pre#logs{background:var(--log-bg);border:1px solid var(--line);border-radius:12p
 .diag-sec{margin-top:14px}
 .diag-sec-head{display:flex;align-items:flex-start;gap:8px;margin-bottom:6px}
 .diag-sec-head b{font-size:13.5px;flex:1;min-width:0;overflow-wrap:break-word}
+.diag-sec-head.clickable{cursor:pointer}
+.diag-sec-head .arrow{display:inline-block;flex:none;color:var(--muted);font-size:15px;line-height:1.4;transition:transform .15s}
+.diag-sec.collapsed .diag-sec-head .arrow{transform:rotate(0deg)}
+.diag-sec:not(.collapsed) .diag-sec-head .arrow{transform:rotate(90deg)}
+.diag-sec.collapsed .diag-sec-body{display:none}
+.diag-sec-sum{color:var(--muted);font-size:12px;flex:none;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .copybtn{flex:none;flex-shrink:0;padding:5px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--muted);font-size:12px;cursor:pointer}
 .copybtn:active{transform:scale(.95)}
 #diag pre,pre#logs{background:var(--log-bg);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:11.5px;line-height:1.5;color:var(--log-text);white-space:pre;word-break:normal;overflow-x:auto;overflow-y:auto;max-height:280px;max-width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;-webkit-overflow-scrolling:touch}
@@ -187,40 +219,44 @@ pre#logs{background:var(--log-bg);border:1px solid var(--line);border-radius:12p
 <!-- 首页（v1.0.8：每菜单单独一页；状态卡不再折叠） -->
 <section class="view" id="view-home">
 <div class="card">
-  <div class="card-top">
-    <span class="card-title">服务状态</span>
-    <label class="switch" id="toggleWrap" title="开关服务"><input type="checkbox" id="toggle"><span class="slider"></span></label>
-  </div>
   <div class="card-body">
   <div class="svc-banner off" id="svcBanner">
     <span class="sdot"></span>
-    <div>
+    <div class="svc-txt">
       <div class="big" id="svcTitle">已停止</div>
-      <div class="muted" id="svcSub">开关在标题栏，随时可点</div>
+      <div class="muted" id="svcSub">服务已停止，点击开关开启</div>
     </div>
-    <span class="pill off" id="svcPill">已停止</span>
+    <label class="switch" id="toggleWrap" title="开关服务"><input type="checkbox" id="toggle"><span class="slider"></span></label>
   </div>
-  <div class="curnode none" id="curNodeBox">
-    <div class="nm" id="curNodeName">未选择节点</div>
-    <div class="dt" id="curNodeDetail">请先添加节点并点选一个，再开启服务</div>
-    <div class="sp" id="curNodeSpeed"></div>
+  <div class="home-cards2">
+    <div class="mini-card">
+      <div class="mini-title">代理模式</div>
+      <div class="ddwrap" id="modeSel">
+        <button class="nodesel-btn" id="modeSelBtn" onclick="toggleModeMenu(event)">
+          <span class="nodesel-name" id="modeSelName">代理</span>
+          <span class="nodesel-chev">▾</span>
+        </button>
+        <div class="nodesel-menu" id="modeSelMenu"></div>
+      </div>
+    </div>
+    <div class="mini-card">
+      <div class="mini-title">多路复用</div>
+      <label class="switch" title="开关多路复用"><input type="checkbox" id="muxToggle"><span class="slider"></span></label>
+    </div>
   </div>
-  <div class="stats">
-    <div class="stat"><b id="stLatency">—</b><span>延迟</span></div>
-    <div class="stat"><b id="stTraffic">—</b><span>本链路流量</span></div>
+  <div class="nodesel" id="nodeSel">
+    <button class="nodesel-btn" id="nodeSelBtn" onclick="toggleNodeMenu(event)">
+      <span class="nodesel-main">
+        <span class="nodesel-name" id="nodeSelName">未选择节点</span>
+        <span class="nodesel-sub" id="nodeSelSub"></span>
+      </span>
+      <span class="nodesel-chev">▾</span>
+    </button>
+    <div class="nodesel-menu" id="nodeSelMenu"></div>
+  </div>
+  <div class="stats cols2">
+    <div class="stat"><b id="stTraffic">—</b><span>流量</span></div>
     <div class="stat"><b id="stUptime">—</b><span>运行时间</span></div>
-  </div>
-  <div class="row" style="margin-top:14px">
-    <div><b style="font-size:14px">多路复用（mux）</b><div class="muted">默认关闭；部分服务端不支持 mux，开启后若连不上请关闭</div></div>
-    <label class="switch" title="开关多路复用"><input type="checkbox" id="muxToggle"><span class="slider"></span></label>
-  </div>
-  <div style="margin-top:14px">
-    <div class="row" style="margin-bottom:8px"><b style="font-size:14px">代理模式</b><span class="muted" id="modeNow"></span></div>
-    <div class="seg" id="modeSeg">
-      <button data-mode="global" onclick="setMode('global')">全局</button>
-      <button data-mode="auto" onclick="setMode('auto')">代理</button>
-      <button data-mode="direct" onclick="setMode('direct')">直连</button>
-    </div>
   </div>
   <div class="muted" style="margin-top:10px" id="stExtra">Socks 10808 · HTTP 10809 · 透明代理 12345 · Web 2019</div>
   </div>
@@ -277,7 +313,7 @@ pre#logs{background:var(--log-bg);border:1px solid var(--line);border-radius:12p
     <button class="btn ghost" onclick="loadDiag()">刷新诊断</button>
     <button class="btn ghost" onclick="copyAllDiag()">复制全部诊断</button>
   </div>
-  <div id="diag" class="muted">点击“刷新诊断”查看 Xray 运行状态、配置校验、SO_MARK 和最近日志。</div>
+  <div id="diag" class="muted">正在加载诊断…</div>
   </div>
 </div>
 </section>
@@ -395,34 +431,31 @@ function updateStatusCard(){
   $('muxToggle').checked=!!S.mux;
   $('svcTitle').textContent=S.enabled?'运行中':'已停止';
   $('svcBanner').className='svc-banner '+(S.enabled?'on':'off');
-  $('svcPill').textContent=S.enabled?'运行中':'已停止';
-  $('svcPill').className='pill '+(S.enabled?'on':'off');
-  $('svcSub').textContent=hasNode?(S.enabled?'正在使用下方节点代理':'服务已停止，点击开关开启'):'未选择节点，开关暂不可用';
-  const modeName={global:'全局',auto:'代理',direct:'直连'};
-  const box=$('curNodeBox');
-  if(!hasNode){
-    box.classList.add('none');
-    $('curNodeName').innerHTML='未选择节点';
-    $('curNodeDetail').textContent='请先添加节点并点选一个，再开启服务';
-    $('curNodeSpeed').textContent='';
+  $('svcSub').textContent=hasNode?(S.enabled?'':'服务已停止，点击开关开启'):'未选择节点，开关暂不可用';
+  // 使用中的节点下拉框（v1.0.11 建，v1.0.13：按钮改两行——第一行线路名，第二行延迟和速度）
+  $('nodeSelName').textContent=hasNode?node.name:'未选择节点';
+  const subEl=$('nodeSelSub');
+  if(hasNode&&node.failed){
+    subEl.textContent='不可用';
+    subEl.className='nodesel-sub speed bad';
+  }else if(hasNode&&node.latencyMs!=null){
+    subEl.textContent=node.latencyMs+' ms · '+(node.speedKBps!=null?fmtSpeed(node.speedKBps):'未测速');
+    subEl.className='nodesel-sub speed '+speedCls(node);
   }else{
-    box.classList.remove('none');
-    $('curNodeName').innerHTML=esc(node.name)+' <span class="pill on">使用中</span>';
-    $('curNodeDetail').textContent=node.address+':'+node.port+' · vmess · '+node.network+(node.tls?' · TLS':'')+' · '+(node.security||'auto');
-    $('curNodeSpeed').textContent=(node.latencyMs!=null?('延迟 '+node.latencyMs+' ms'):'未测速')+(node.speedKBps!=null?(' · 速度 '+fmtSpeed(node.speedKBps)):'');
-    $('curNodeSpeed').className='sp '+speedCls(node);
+    subEl.textContent=hasNode?'未测速':'';
+    subEl.className='nodesel-sub';
   }
-  $('stLatency').textContent=S.latencyMs?S.latencyMs+' ms':'—';
+  if($('nodeSel').classList.contains('open'))renderNodeMenu();
   $('stTraffic').textContent=fmtBytes(S.trafficBytes);
   $('stUptime').textContent=S.uptime||'—';
   $('stExtra').textContent='Socks 10808 · HTTP 10809 · 透明代理 12345 · Web 2019'+(S.lastFailover?' · 上次故障切换：'+S.lastFailover:'');
-  // 代理模式三段切换：当前模式高亮
+  // 代理模式下拉框（v1.0.12）：按钮显示当前模式名
   const curMode=S.mode||'auto';
-  document.querySelectorAll('#modeSeg button').forEach(b=>b.classList.toggle('active',b.dataset.mode===curMode));
-  $('modeNow').textContent='当前：'+(modeName[curMode]||curMode);
+  $('modeSelName').textContent=MODE_NAME[curMode]||curMode;
+  if($('modeSel').classList.contains('open'))renderModeMenu();
 }
 async function refresh(){
-  try{S=await api('/api/status')}catch(e){$('svcTitle').textContent='后端未连接';$('svcBanner').className='svc-banner off';$('svcPill').textContent='未连接';$('svcPill').className='pill off';return}
+  try{S=await api('/api/status')}catch(e){$('svcTitle').textContent='后端未连接';$('svcBanner').className='svc-banner off';return}
   updateStatusCard();
   await loadNodes();
 }
@@ -450,6 +483,7 @@ async function loadNodes(){
     <span class="spacer"></span>
     <button class="btn ghost small" onclick="event.stopPropagation();speedOne('${n.id}',this)">测速</button>
     <button class="btn danger small" onclick="event.stopPropagation();delNode('${n.id}')">删除</button></div></div>`}).join('');
+  renderNodeMenu();
 }
 async function selectNode(id){
   const n=NODES.find(x=>x.id===id);
@@ -457,6 +491,56 @@ async function selectNode(id){
   try{await api('/api/select','POST',{id});toast('已切换节点')}catch(e){toast('切换失败：'+e.message)}
   refresh();
 }
+/* ---------- 首页节点下拉框（v1.0.11） ---------- */
+function renderNodeMenu(){
+  const menu=$('nodeSelMenu');
+  if(!NODES.length){menu.innerHTML='<div class="nodesel-empty">还没有节点，请先去「节点」页添加。</div>';return}
+  const activeId=S&&(S.selectedNodeId||(S.selectedNode&&S.selectedNode.id)||(S.activeNode&&S.activeNode.id));
+  // v1.0.13：每个节点两行——第一行线路名，第二行延迟和速度（和节点菜单卡片一样）
+  menu.innerHTML=NODES.map(n=>{
+    let sub,subCls;
+    if(n.failed){sub='不可用';subCls='speed bad'}
+    else if(n.latencyMs!=null){sub=n.latencyMs+' ms · '+(n.speedKBps!=null?fmtSpeed(n.speedKBps):'未测速');subCls='speed '+speedCls(n)}
+    else{sub='未测速';subCls=''}
+    return `<div class="nodesel-item${n.id===activeId?' active':''}${n.failed?' failed':''}" onclick="selectNodeFromMenu('${n.id}')">
+      <span class="ck">${n.id===activeId?'✓':''}</span>
+      <span class="nodesel-item-txt"><span class="nm">${esc(n.name)}</span><span class="sub ${subCls}">${sub}</span></span></div>`;
+  }).join('');
+}
+function toggleNodeMenu(e){
+  e.stopPropagation();
+  const sel=$('nodeSel');
+  $('modeSel').classList.remove('open');
+  if(sel.classList.contains('open')){sel.classList.remove('open');return}
+  if(!NODES.length){toast('还没有节点，先去节点页添加');return}
+  renderNodeMenu();
+  sel.classList.add('open');
+}
+function selectNodeFromMenu(id){$('nodeSel').classList.remove('open');selectNode(id)}
+document.addEventListener('click',e=>{
+  const sel=$('nodeSel');
+  if(sel&&!sel.contains(e.target))sel.classList.remove('open');
+  const ms=$('modeSel');
+  if(ms&&!ms.contains(e.target))ms.classList.remove('open');
+});
+/* ---------- 首页代理模式下拉框（v1.0.12，复用节点下拉框的样式/交互） ---------- */
+const MODE_ORDER=['global','auto','direct'];
+function renderModeMenu(){
+  const menu=$('modeSelMenu');
+  const curMode=S?(S.mode||'auto'):'auto';
+  menu.innerHTML=MODE_ORDER.map(m=>`<div class="nodesel-item${m===curMode?' active':''}" onclick="selectModeFromMenu('${m}')">
+      <span class="ck">${m===curMode?'✓':''}</span>
+      <span class="nm">${MODE_NAME[m]}</span></div>`).join('');
+}
+function toggleModeMenu(e){
+  e.stopPropagation();
+  const sel=$('modeSel');
+  $('nodeSel').classList.remove('open');
+  if(sel.classList.contains('open')){sel.classList.remove('open');return}
+  renderModeMenu();
+  sel.classList.add('open');
+}
+function selectModeFromMenu(mode){$('modeSel').classList.remove('open');setMode(mode)}
 async function delNode(id){if(!confirm('确定删除这个节点吗？'))return;await api('/api/nodes?id='+encodeURIComponent(id),'DELETE');toast('已删除');refresh()}
 async function speedOne(id,btn){if(btn){btn.disabled=true;btn.textContent='测速中…'}try{const r=await api('/api/speedtest','POST',{id});toast(r.ok?('延迟 '+(r.latencyMs??'—')+' ms，速度 '+fmtSpeed(r.speedKBps)):('测速失败：'+(r.error||'')))}catch(e){toast('测速失败：'+e.message)}refresh()}
 async function testAll(){const b=$('btnTestAll');b.disabled=true;b.textContent='测速中…';try{await api('/api/testall','POST',{});toast('全部节点测速完成，已按速度排序')}catch(e){toast('测速失败：'+e.message)}b.disabled=false;b.textContent='一键测速';refresh()}
@@ -505,12 +589,16 @@ async function delRule(id){if(!confirm('确定删除这条规则吗？'))return;
 async function exportBackup(){try{const r=await fetch('/api/backup');const b=await r.blob();const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='v2ray-ksu-backup.json';a.click();toast('备份已下载')}catch(e){toast('导出失败：'+e.message)}}
 async function importBackupFile(inp){const f=inp.files[0];if(!f)return;try{const t=await f.text();const j=JSON.parse(t);const r=await api('/api/backup','POST',j);toast('备份已导入，节点 '+r.nodes+' 个');refresh()}catch(e){toast('导入失败：'+e.message)}inp.value=''}
 async function loadLogs(){try{const d=await api('/api/logs');$('logs').textContent=d.logs||'（暂无日志）';const n=(d.logs||'').split('\n').filter(s=>s.trim()!=='').length;$('backupSummary').textContent='备份 JSON · 日志 '+n+' 行'}catch(e){$('logs').textContent='日志加载失败：'+e.message;$('backupSummary').textContent='备份 JSON · 日志加载失败'}}
-/* ---------- 诊断各节（v1.0.8：固定展开，不再折叠） ---------- */
-function diagSecHTML(title,bodyHTML,copyField){
-  let h='<div class="diag-sec">'
-    +'<div class="diag-sec-head">'
+/* ---------- 诊断各节（v1.0.10：状态摘要固定展开；三节长日志默认收起、点标题展开，复制按钮收起时也能点） ---------- */
+function toggleDiagSec(head){head.parentElement.classList.toggle('collapsed')}
+function diagSecHTML(title,bodyHTML,copyField,summary){
+  const foldable=summary!=null;
+  let h='<div class="diag-sec'+(foldable?' collapsed':'')+'">'
+    +'<div class="diag-sec-head'+(foldable?' clickable':'')+'"'+(foldable?' onclick="toggleDiagSec(this)"':'')+'>'
+    +(foldable?'<span class="arrow">›</span>':'')
     +'<b>'+title+'</b>';
-  if(copyField)h+='<button class="copybtn" onclick="copyText(LAST_DIAG?LAST_DIAG[\''+copyField+'\']:\'\',this)">复制</button>';
+  if(foldable)h+='<span class="diag-sec-sum">'+esc(summary)+'</span>';
+  if(copyField)h+='<button class="copybtn" onclick="event.stopPropagation();copyText(LAST_DIAG?LAST_DIAG[\''+copyField+'\']:\'\',this)">复制</button>';
   return h+'</div><div class="diag-sec-body">'+bodyHTML+'</div></div>';
 }
 async function loadDiag(){
@@ -537,10 +625,17 @@ async function loadDiag(){
       ['iptables 后端', esc(d.iptablesBackend||'—')],
       ['iptables 清理', esc(d.iptablesCleanup||'—')],
     ];
+    const countLines=s=>(s||'').split('\n').filter(x=>x.trim()!=='').length;
+    const iptN=countLines(d.iptables);
+    const errLines=(d.errorLogs||'').split('\n').filter(x=>x.trim()!=='');
+    const logN=countLines(d.lastLogs);
+    const iptSum=iptN?('共 '+iptN+' 行'):'（空）';
+    const errSum=errLines.length?('首条：'+errLines[0].replace(/^\S+\s+\S+\s*/,'').slice(0,28)):'无报错';
+    const logSum=logN?('最近 '+logN+' 行'):'（暂无日志）';
     box.innerHTML=diagSecHTML('状态摘要','<div class="diag-rows">'+rows.map(r=>'<div class="diag-row"><b>'+r[0]+'：</b>'+r[1]+'</div>').join('')+'</div>',null)
-      +diagSecHTML('iptables（OUTPUT / V2RAY 链，带行号）','<pre id="diagIpt">'+esc(d.iptables||'')+'</pre>','iptables')
-      +diagSecHTML('报错日志（只含 failed / error / EOF / timeout 等行）','<pre id="diagErrLogs">'+esc(d.errorLogs||'（无报错）')+'</pre>','errorLogs')
-      +diagSecHTML('最近日志','<pre id="diagLogs">'+esc(d.lastLogs||'（暂无日志）')+'</pre>','lastLogs');
+      +diagSecHTML('iptables（OUTPUT / V2RAY 链，带行号）','<pre id="diagIpt">'+esc(d.iptables||'')+'</pre>','iptables',iptSum)
+      +diagSecHTML('报错日志（只含 failed / error / EOF / timeout 等行）','<pre id="diagErrLogs">'+esc(d.errorLogs||'（无报错）')+'</pre>','errorLogs',errSum)
+      +diagSecHTML('最近日志','<pre id="diagLogs">'+esc(d.lastLogs||'（暂无日志）')+'</pre>','lastLogs',logSum);
   }catch(e){box.textContent='诊断加载失败：'+e.message}
 }
 /* 复制全部诊断：纯文本版，方便直接发给别人排查 */
@@ -576,7 +671,7 @@ function copyAllDiag(){
   ];
   copyText(lines.join('\n'));
 }
-/* ---------- 底部悬浮菜单栏（v1.0.7 建，v1.0.8：点按切换视图，每菜单单独一页） ---------- */
+/* ---------- 底部悬浮菜单栏（v1.0.7 建，v1.0.8：点按切换视图，每菜单单独一页；v1.0.10：进诊断页自动刷新诊断） ---------- */
 const VIEWS=['home','nodes','rules','diag','backup'];
 function setActiveNav(key){document.querySelectorAll('#bottomNav button').forEach(b=>b.classList.toggle('active',b.dataset.nav===key))}
 function showView(key){
@@ -584,6 +679,7 @@ function showView(key){
   VIEWS.forEach(k=>{const v=$('view-'+k);if(v)v.classList.toggle('active',k===key)});
   setActiveNav(key);
   window.scrollTo(0,0);
+  if(key==='diag')loadDiag();
   try{localStorage.setItem('v2ray-ksu-view',key)}catch(e){}
 }
 (function initView(){

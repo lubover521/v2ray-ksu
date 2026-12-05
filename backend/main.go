@@ -1429,6 +1429,106 @@ func chainTraffic() (bytes, packets int64) {
 	return bytes, packets
 }
 
+// ---------- 流量累计（v1.0.11） ----------
+//
+// 流量来源和以前一样：V2RAY 链的 iptables 计数（chainTraffic），即走
+// 透明代理的全部 TCP 流量。以前 /api/status 直接返回即时计数，链一重建
+// （开关服务、重启 Xray、重启后端、手机重启）计数就归零，用户看到的
+// 流量永远是从上次重建开始算的。
+// v1.0.11 改成累计制，基线 + 累计，持久化到 traffic.json：
+//   - 每次更新读当前计数，增量 = 当前值 - 上次基线，累加到累计值；
+//   - 计数器归零/重建导致当前值小于基线时，增量按 0 算并重设基线
+//     （累计值绝不会被扣回去，也不会出现负数）；
+//   - 每月 1 号 0 点清零：存的月份（YYYY-MM）与当前月份不同时累计值
+//     归零、月份更新为当前月；1 号 0 点时后端没运行，下次启动/更新
+//     时看到月份变了同样清零；
+//   - 写盘节流：最多每 30 秒写一次。崩溃/重启最多丢 30 秒的增量，
+//     且因为基线也一起存盘，重启后按“当前值 - 存盘基线”补算，
+//     不会重复计，也不会丢已存盘的部分。
+//
+// 后台每 30 秒跑一次，即使 Web 页面没打开也在累计。
+type TrafficStat struct {
+	TotalBytes    int64  `json:"totalBytes"`
+	TotalPackets  int64  `json:"totalPackets"`
+	BaselineBytes int64  `json:"baselineBytes"`
+	BaselinePkts  int64  `json:"baselinePackets"`
+	Month         string `json:"month"` // "2006-01"，跨月清零的依据
+}
+
+// chainTrafficFunc：流量计数的来源函数，生产上就是 chainTraffic；
+// 测试时可替换成假计数，验证累计/归零/跨月逻辑。
+var chainTrafficFunc = chainTraffic
+
+var (
+	trafficMu       sync.Mutex
+	trafficCache    TrafficStat
+	trafficLoaded   bool
+	trafficLastSave time.Time
+)
+
+func trafficPath() string { return filepath.Join(*dataDir, "traffic.json") }
+
+func loadTrafficLocked() TrafficStat {
+	var ts TrafficStat
+	if err := readJSON(trafficPath(), &ts); err != nil {
+		return TrafficStat{Month: time.Now().Format("2006-01")}
+	}
+	if ts.Month == "" {
+		ts.Month = time.Now().Format("2006-01")
+	}
+	return ts
+}
+
+func saveTrafficLocked() {
+	_ = writeJSON(trafficPath(), trafficCache)
+	trafficLastSave = time.Now()
+}
+
+// updateTraffic：读一次当前计数，折算成累计值并返回。
+// 月份变了就清零（并立即写盘）；计数器归零就重设基线、增量记 0。
+func updateTraffic() TrafficStat {
+	trafficMu.Lock()
+	defer trafficMu.Unlock()
+	if !trafficLoaded {
+		trafficCache = loadTrafficLocked()
+		trafficLoaded = true
+	}
+	curBytes, curPkts := chainTrafficFunc()
+	nowMonth := time.Now().Format("2006-01")
+	if trafficCache.Month != nowMonth {
+		trafficCache.TotalBytes = 0
+		trafficCache.TotalPackets = 0
+		trafficCache.Month = nowMonth
+		trafficCache.BaselineBytes = curBytes
+		trafficCache.BaselinePkts = curPkts
+		saveTrafficLocked()
+		return trafficCache
+	}
+	if curBytes < trafficCache.BaselineBytes || curPkts < trafficCache.BaselinePkts {
+		// 计数器归零/重建（链被 flush、服务开关、手机重启）：增量记 0，
+		// 基线重设为当前值，累计值不动。
+		trafficCache.BaselineBytes = curBytes
+		trafficCache.BaselinePkts = curPkts
+	} else {
+		trafficCache.TotalBytes += curBytes - trafficCache.BaselineBytes
+		trafficCache.TotalPackets += curPkts - trafficCache.BaselinePkts
+		trafficCache.BaselineBytes = curBytes
+		trafficCache.BaselinePkts = curPkts
+	}
+	if time.Since(trafficLastSave) >= 30*time.Second {
+		saveTrafficLocked()
+	}
+	return trafficCache
+}
+
+// trafficLoop：后台每 30 秒累计一次流量，Web 页面没打开也在累计。
+func trafficLoop() {
+	for {
+		time.Sleep(30 * time.Second)
+		updateTraffic()
+	}
+}
+
 // ---------- 测速 ----------
 
 var (
@@ -2078,7 +2178,11 @@ func apiStatus(w http.ResponseWriter, r *http.Request) {
 	st := loadState()
 	nodes := loadNodes()
 	cur := findNode(nodes, st.ActiveNodeID)
-	trafficBytes, trafficPkts := chainTraffic()
+	// v1.0.11：流量改累计制。updateTraffic 返回持久化的累计值
+	//（基线 + 累计，traffic.json），重启服务不清零，每月 1 号清零；
+	//字段名不变，前端照常读 trafficBytes / trafficPackets。
+	ts := updateTraffic()
+	trafficBytes, trafficPkts := ts.TotalBytes, ts.TotalPackets
 	latMs := 0
 	if cur != nil && cur.LatencyMs != nil {
 		latMs = *cur.LatencyMs
@@ -2678,6 +2782,7 @@ func main() {
 
 	go watchdog()
 	go healthCheckLoop()
+	go trafficLoop() // v1.0.11：后台每 30 秒累计一次流量，页面没打开也在累计
 
 	// 启动时恢复上次状态
 	st := loadState()
