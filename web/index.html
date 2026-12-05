@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>V2Ray KSU</title>
+<script>
+// 主题尽早应用，避免闪烁：手动选择优先，其次跟随系统
+(function(){try{var t=localStorage.getItem('v2ray-ksu-theme');if(!t){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'}document.documentElement.setAttribute('data-theme',t)}catch(e){}})();
+</script>
+<style>
+:root{--bg:#0b0f14;--card:#141a22;--card2:#1a222d;--line:#232d3a;--text:#e8edf3;--muted:#8b98a9;--accent:#4f8cff;--green:#22c55e;--red:#ef4444;--amber:#f59e0b;--radius:16px;--input-bg:#0f141b;--slider-bg:#2a3542;--log-bg:#0a0e13;--log-text:#9fb0c3;--toast-bg:#1f2937}
+:root[data-theme="light"]{--bg:#eef2f7;--card:#ffffff;--card2:#f1f5fa;--line:#d9e1ea;--text:#16202c;--muted:#5b6b7d;--accent:#2563eb;--green:#16a34a;--red:#dc2626;--amber:#d97706;--input-bg:#ffffff;--slider-bg:#cbd5e1;--log-bg:#f8fafc;--log-text:#334155;--toast-bg:#ffffff}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;font-size:15px;line-height:1.5;-webkit-tap-highlight-color:transparent}
+.wrap{max-width:680px;margin:0 auto;padding:16px 14px 48px}
+header{display:flex;align-items:center;gap:10px;padding:6px 2px 16px}
+.logo{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#4f8cff,#7c5cff);display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;color:#fff;flex:none}
+header h1{font-size:19px;letter-spacing:.5px}
+header p{color:var(--muted);font-size:12px}
+/* 明暗切换按钮：太阳/月亮内联 SVG，不用 emoji */
+.theme-btn{margin-left:auto;width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer;display:flex;align-items:center;justify-content:center;flex:none;transition:.15s}
+.theme-btn:active{transform:scale(.94)}
+.theme-btn svg{width:20px;height:20px}
+:root[data-theme="dark"] .icon-sun{display:block}
+:root[data-theme="dark"] .icon-moon{display:none}
+:root[data-theme="light"] .icon-sun{display:none}
+:root[data-theme="light"] .icon-moon{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:12px}
+.card h2{font-size:15px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between}
+.card h2 span{color:var(--muted);font-size:12px;font-weight:400}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.muted{color:var(--muted);font-size:13px}
+.big{font-size:22px;font-weight:700}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600}
+.pill.on{background:rgba(34,197,94,.15);color:#4ade80}
+:root[data-theme="light"] .pill.on{color:#15803d}
+.pill.off{background:rgba(139,152,169,.15);color:var(--muted)}
+.pill.bad{background:rgba(239,68,68,.15);color:#f87171}
+:root[data-theme="light"] .pill.bad{color:#b91c1c}
+.pill.fast{background:rgba(79,140,255,.18);color:#7db3ff}
+:root[data-theme="light"] .pill.fast{color:#1d4ed8}
+.pill.sys{background:rgba(245,158,11,.16);color:#fbbf24}
+:root[data-theme="light"] .pill.sys{color:#b45309}
+/* 开关 */
+.switch{position:relative;width:58px;height:32px;flex:none;cursor:pointer}
+.switch input{opacity:0;width:0;height:0}
+.switch.disabled{opacity:.45;cursor:not-allowed}
+.slider{position:absolute;inset:0;background:var(--slider-bg);border-radius:99px;transition:.2s}
+.slider:before{content:"";position:absolute;width:26px;height:26px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.switch input:checked+.slider{background:var(--green)}
+.switch input:checked+.slider:before{transform:translateX(26px)}
+.switch:active .slider{opacity:.85}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:14px}
+.stat{background:var(--card2);border-radius:12px;padding:10px 12px}
+.stat b{display:block;font-size:16px}
+.stat span{color:var(--muted);font-size:12px}
+/* 当前节点块 */
+.curnode{margin-top:14px;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px}
+.curnode .nm{font-weight:700;font-size:16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.curnode .dt{color:var(--muted);font-size:13px;margin-top:4px;word-break:break-all}
+.curnode .sp{font-size:13px;font-weight:700;margin-top:6px}
+.curnode .sp.good{color:#4ade80}.curnode .sp.mid{color:#fbbf24}.curnode .sp.bad{color:#f87171}
+:root[data-theme="light"] .curnode .sp.good{color:#15803d}
+:root[data-theme="light"] .curnode .sp.mid{color:#b45309}
+:root[data-theme="light"] .curnode .sp.bad{color:#b91c1c}
+.curnode.none{border-style:dashed}
+.flag{width:24px;height:16px;border-radius:3px;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.18);vertical-align:-3px}
+.flag.big{width:28px;height:19px}
+/* 分段模式 */
+.seg{display:flex;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:4px;gap:4px}
+.seg button{flex:1;border:0;background:transparent;color:var(--muted);padding:9px 4px;border-radius:9px;font-size:14px;cursor:pointer;transition:.15s}
+.seg button.active{background:var(--accent);color:#fff;font-weight:600}
+.seg button:active{transform:scale(.97)}
+/* 按钮 */
+.btn{border:0;border-radius:11px;padding:11px 16px;font-size:14px;font-weight:600;cursor:pointer;transition:.15s;background:var(--accent);color:#fff}
+.btn:active{transform:scale(.96);opacity:.9}
+.btn.ghost{background:var(--card2);color:var(--text);border:1px solid var(--line)}
+.btn.danger{background:rgba(239,68,68,.14);color:#f87171;border:1px solid rgba(239,68,68,.3)}
+:root[data-theme="light"] .btn.danger{color:#b91c1c}
+.btn.small{padding:7px 12px;font-size:13px;border-radius:9px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap}
+.btnrow .btn{flex:1;white-space:nowrap}
+/* 节点卡 */
+.node{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:13px 14px;margin-bottom:10px;cursor:pointer;transition:.15s}
+.node:hover{border-color:#334155}
+:root[data-theme="light"] .node:hover{border-color:#94a3b8}
+.node.active{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);background:var(--card2)}
+.node.failed{opacity:.75;border-color:rgba(239,68,68,.4)}
+.node .nm{font-weight:700;font-size:15px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.node .meta{color:var(--muted);font-size:12px;margin-top:4px;word-break:break-all}
+.node .foot{display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap}
+.check{width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;flex:none}
+.speed{font-size:13px;font-weight:700}
+.speed.good{color:#4ade80}.speed.mid{color:#fbbf24}.speed.bad{color:#f87171}
+:root[data-theme="light"] .speed.good{color:#15803d}
+:root[data-theme="light"] .speed.mid{color:#b45309}
+:root[data-theme="light"] .speed.bad{color:#b91c1c}
+.empty{text-align:center;color:var(--muted);padding:22px 0;font-size:14px}
+/* 输入 */
+input,select,textarea{width:100%;background:var(--input-bg);border:1px solid var(--line);color:var(--text);border-radius:11px;padding:11px 12px;font-size:14px;outline:none;transition:border-color .15s}
+input:focus,textarea:focus{border-color:var(--accent)}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.checkrow{display:flex;align-items:center;gap:8px;padding:6px 0}
+.checkrow input{width:18px;height:18px;accent-color:var(--accent)}
+/* 应用列表 */
+.search{margin-bottom:10px}
+.apptabs{display:flex;gap:8px;margin-bottom:10px}
+.apptabs button{flex:1;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--muted);font-size:13px;cursor:pointer}
+.apptabs button.active{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
+.applist{max-height:360px;overflow-y:auto}
+.appitem{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.appitem:last-child{border-bottom:0}
+.appitem input{width:19px;height:19px;flex:none;accent-color:var(--accent)}
+.appicon{width:38px;height:38px;border-radius:10px;flex:none;object-fit:cover;background:var(--card2)}
+.avatar{width:38px;height:38px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;color:#fff}
+.appitem .pk{font-size:12px;color:var(--muted);word-break:break-all}
+.appitem .lb{font-size:14px;font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.appitem .grow{flex:1;min-width:0}
+/* 弹窗 */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:flex-end;justify-content:center;z-index:50}
+.modal.open{display:flex}
+.sheet{background:var(--card);width:100%;max-width:680px;max-height:88vh;overflow-y:auto;border-radius:20px 20px 0 0;padding:18px 16px 28px;border:1px solid var(--line)}
+.sheet h3{font-size:17px;margin-bottom:4px}
+.tabs{display:flex;gap:8px;margin:14px 0 4px}
+.tabs button{flex:1;padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--muted);font-size:14px;cursor:pointer}
+.tabs button.active{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
+/* 日志 */
+pre#logs{background:var(--log-bg);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:12px;color:var(--log-text);white-space:pre-wrap;word-break:break-all;max-height:220px;overflow-y:auto;font-family:ui-monospace,Menlo,Consolas,monospace}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--toast-bg);border:1px solid var(--line);color:var(--text);padding:11px 18px;border-radius:99px;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:99;max-width:92vw;text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+@media (min-width:640px){.modal{align-items:center}.sheet{border-radius:20px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="logo">V</div>
+  <div><h1>V2Ray KSU</h1><p>OnePlus 13T · KernelSU · Xray 内核</p></div>
+  <button class="theme-btn" id="themeBtn" onclick="toggleTheme()" title="切换日间 / 夜间模式" aria-label="切换日间夜间模式">
+    <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
+  </button>
+  <div id="verBadge"><span class="pill off">加载中…</span></div>
+</header>
+
+<!-- 状态卡 -->
+<div class="card">
+  <div class="row">
+    <div>
+      <div class="big" id="svcTitle">服务未启用</div>
+      <div class="muted" id="svcSub">顶部开关控制服务启停</div>
+    </div>
+    <label class="switch" id="toggleWrap" title="开关服务"><input type="checkbox" id="toggle"><span class="slider"></span></label>
+  </div>
+  <div class="curnode none" id="curNodeBox">
+    <div class="nm" id="curNodeName">未选择节点</div>
+    <div class="dt" id="curNodeDetail">请先添加节点并点选一个，再开启服务</div>
+    <div class="sp" id="curNodeSpeed"></div>
+  </div>
+  <div class="stats">
+    <div class="stat"><b id="stLatency">—</b><span>延迟</span></div>
+    <div class="stat"><b id="stTraffic">—</b><span>本链路流量</span></div>
+    <div class="stat"><b id="stUptime">—</b><span>运行时间</span></div>
+  </div>
+  <div class="muted" style="margin-top:10px" id="stExtra">Socks 10808 · HTTP 10809 · 透明代理 12345 · Web 2019</div>
+</div>
+
+<!-- 模式 -->
+<div class="card">
+  <h2>代理模式 <span id="modeHint">全局：除排除应用外全部走代理</span></h2>
+  <div class="seg" id="modeSeg">
+    <button data-mode="global">全局代理</button>
+    <button data-mode="perapp">分应用</button>
+  </div>
+  <p class="muted" style="margin-top:10px">想直连就直接关掉顶部总开关，服务停掉就是直连（直连模式已取消）。</p>
+</div>
+
+<!-- 节点 -->
+<div class="card">
+  <h2>节点 <span id="nodeCount"></span></h2>
+  <div class="btnrow" style="margin-bottom:12px">
+    <button class="btn" onclick="openAdd()">+ 添加节点</button>
+    <button class="btn ghost" id="btnTestAll" onclick="testAll()">一键测速</button>
+    <button class="btn ghost" id="btnAuto" onclick="autoSelect()">自动选最快</button>
+  </div>
+  <div id="nodes"><div class="empty">加载中…</div></div>
+</div>
+
+<!-- 分应用 -->
+<div class="card">
+  <h2>分应用代理 <span id="appCount"></span></h2>
+  <div class="muted" style="margin-bottom:10px">仅在「分应用」模式下生效。勾选的应用走代理，其余直连。全局模式下用下面的排除列表。</div>
+  <div class="apptabs" id="appTabs">
+    <button data-f="all" class="active" onclick="setAppFilter('all',this)">全部</button>
+    <button data-f="user" onclick="setAppFilter('user',this)">用户应用</button>
+    <button data-f="system" onclick="setAppFilter('system',this)">系统应用</button>
+  </div>
+  <input class="search" id="appSearch" placeholder="搜索应用名或包名…" oninput="renderApps()">
+  <div class="applist" id="apps"><div class="empty">加载中…</div></div>
+  <div class="btnrow" style="margin-top:12px"><button class="btn" onclick="saveApps()">保存应用选择</button></div>
+  <label>排除应用（全局模式不走代理，银行/支付类默认已排除，每行一个包名）</label>
+  <textarea id="excluded" rows="4" placeholder="com.eg.android.AlipayGphone"></textarea>
+  <div class="btnrow" style="margin-top:10px"><button class="btn ghost" onclick="saveExcluded()">保存排除列表</button></div>
+</div>
+
+<!-- 备份 / 日志 -->
+<div class="card">
+  <h2>备份与日志</h2>
+  <div class="btnrow">
+    <button class="btn ghost" onclick="exportBackup()">导出备份 JSON</button>
+    <button class="btn ghost" onclick="document.getElementById('importFile').click()">导入备份</button>
+    <input type="file" id="importFile" accept=".json,application/json" style="display:none" onchange="importBackupFile(this)">
+  </div>
+  <div style="height:12px"></div>
+  <div class="btnrow"><button class="btn ghost" onclick="loadLogs()">刷新日志</button></div>
+  <div style="height:10px"></div>
+  <pre id="logs">点击“刷新日志”查看 Xray 运行日志。</pre>
+</div>
+<p class="muted" style="text-align:center;font-size:12px">节点速度取决于节点服务器和线路，模块只能选最快、减少本地损耗，不能把慢节点变快。</p>
+</div>
+
+<!-- 添加节点弹窗 -->
+<div class="modal" id="addModal" onclick="if(event.target===this)closeAdd()">
+  <div class="sheet">
+    <h3>添加节点</h3>
+    <p class="muted">支持 vmess:// 链接粘贴解析、批量导入和订阅链接。</p>
+    <div class="tabs">
+      <button class="active" id="tabLink" onclick="showTab('link')">链接导入</button>
+      <button id="tabManual" onclick="showTab('manual')">手动填写</button>
+      <button id="tabSub" onclick="showTab('sub')">订阅 / 批量</button>
+    </div>
+    <div id="paneLink">
+      <label>粘贴 vmess:// 链接（可多行批量粘贴）</label>
+      <textarea id="vmessText" rows="5" placeholder="vmess://eyJ2IjoiMiIsInBzIjoi..."></textarea>
+      <div class="btnrow" style="margin-top:12px"><button class="btn" onclick="importText()">解析并添加</button></div>
+    </div>
+    <div id="paneManual" style="display:none">
+      <label>备注名</label><input id="fName" placeholder="例如：香港-01">
+      <div class="grid2">
+        <div><label>地址</label><input id="fAddr" placeholder="example.com / 1.2.3.4"></div>
+        <div><label>端口</label><input id="fPort" type="number" placeholder="443"></div>
+      </div>
+      <label>UUID</label><input id="fUuid" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
+      <div class="grid2">
+        <div><label>AlterID</label><input id="fAid" type="number" value="0"></div>
+        <div><label>加密方式</label><select id="fSec"><option>auto</option><option>aes-128-gcm</option><option>chacha20-poly1305</option><option>none</option></select></div>
+      </div>
+      <div class="grid2">
+        <div><label>传输协议</label><select id="fNet"><option value="tcp">tcp</option><option value="ws">ws</option><option value="grpc">grpc</option><option value="kcp">kcp</option></select></div>
+        <div><label>TLS</label><select id="fTls"><option value="0">关闭</option><option value="1">开启</option></select></div>
+      </div>
+      <label>WS 路径（ws 时填，如 /path）</label><input id="fPath" placeholder="/path">
+      <label>WS Host / SNI</label><input id="fHost" placeholder="example.com">
+      <div class="btnrow" style="margin-top:14px"><button class="btn" onclick="addManual()">保存节点</button></div>
+    </div>
+    <div id="paneSub" style="display:none">
+      <label>订阅链接（http/https，base64 订阅）</label>
+      <input id="subUrl" placeholder="https://example.com/sub/xxxx">
+      <div class="btnrow" style="margin-top:12px"><button class="btn" onclick="importSub()">拉取订阅并导入</button></div>
+      <p class="muted" style="margin-top:10px">批量粘贴请用「链接导入」页，多行 vmess:// 一次可导入多个，重复节点会自动去重。</p>
+    </div>
+    <div class="btnrow" style="margin-top:16px"><button class="btn ghost" onclick="closeAdd()">关闭</button></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script>
+let S=null, NODES=[], APPS=[], SEL=new Set(), EXC=[], APPFILTER='all';
+const $=id=>document.getElementById(id);
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600)}
+async function api(p,m,b){const r=await fetch(p,{method:m||'GET',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});let j=null;try{j=await r.json()}catch(e){}if(!r.ok)throw new Error((j&&j.error)||r.statusText);return j}
+function fmtSpeed(k){if(k==null)return'—';if(k>=1024)return (k/1024).toFixed(2)+' MB/s';return Math.round(k)+' KB/s'}
+function fmtBytes(b){if(!b)return'0 B';if(b>=1073741824)return (b/1073741824).toFixed(2)+' GB';if(b>=1048576)return (b/1048576).toFixed(1)+' MB';return Math.round(b/1024)+' KB'}
+function speedCls(n){if(n.failed||n.latencyMs==null)return'bad';if(n.latencyMs<150)return'good';if(n.latencyMs<400)return'mid';return'bad'}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+
+/* ---------- 日间 / 夜间模式 ---------- */
+// 默认跟随系统（prefers-color-scheme），手动切换后记到 localStorage（纯前端偏好）
+function applyTheme(t){document.documentElement.setAttribute('data-theme',t);$('themeBtn').title=t==='light'?'切换到夜间模式':'切换到日间模式'}
+function toggleTheme(){const cur=document.documentElement.getAttribute('data-theme')==='light'?'light':'dark';const next=cur==='light'?'dark':'light';try{localStorage.setItem('v2ray-ksu-theme',next)}catch(e){}applyTheme(next)}
+(function(){try{const saved=localStorage.getItem('v2ray-ksu-theme');if(saved){applyTheme(saved)}else if(window.matchMedia){window.matchMedia('(prefers-color-scheme: light)').addEventListener('change',e=>{try{if(!localStorage.getItem('v2ray-ksu-theme'))applyTheme(e.matches?'light':'dark')}catch(err){}})}}catch(e){}})();
+
+/* ---------- 国家图标（内联 SVG 简化国旗，不用 emoji、不联网） ---------- */
+// 按节点备注/地址推断国家：先看中文名/英文名，再看域名后缀；推断不出就返回 null（显示通用地球图标，不乱猜）
+const COUNTRIES=[
+ ['HK',/香港|hong\s?kong|\.hk\b/i],['JP',/日本|japan|\.jp\b/i],['SG',/新加坡|singapore|\.sg\b/i],
+ ['TW',/台湾|taiwan|taipei|\.tw\b/i],['KR',/韩国|korea|seoul|\.kr\b/i],['CN',/中国|china|beijing|shanghai|\.cn\b/i],
+ ['US',/美国|united\s+states|\busa\b|america|new\s+york|los\s+angeles|\.us\b/i],
+ ['GB',/英国|united\s+kingdom|\buk\b|england|london|\.uk\b/i],['DE',/德国|germany|deutschland|frankfurt|\.de\b/i],
+ ['CA',/加拿大|canada|toronto|\.ca\b/i],['FR',/法国|france|paris|\.fr\b/i],['NL',/荷兰|netherlands|holland|amsterdam|\.nl\b/i],
+ ['AU',/澳大利亚|澳洲|australia|sydney|\.au\b/i],['RU',/俄罗斯|russia|moscow|\.ru\b/i],['TR',/土耳其|turkey|turkiye|istanbul|\.tr\b/i],
+ ['IN',/印度|india|mumbai|\.in\b/i],['VN',/越南|vietnam|\.vn\b/i],['TH',/泰国|thailand|bangkok|\.th\b/i],
+ ['MY',/马来西亚|malaysia|kuala|\.my\b/i],['PH',/菲律宾|philippines|manila|\.ph\b/i],['ID',/印度尼西亚|印尼|indonesia|jakarta|\.id\b/i],
+ ['BR',/巴西|brazil|\.br\b/i],['MX',/墨西哥|mexico|\.mx\b/i]
+];
+function inferCountry(n){
+  const hay=((n.name||'')+' '+(n.address||'')).toLowerCase();
+  for(const [code,re] of COUNTRIES){if(re.test(hay))return code}
+  const m=(n.name||'').match(/\b(HK|JP|SG|US|UK|DE|KR|CN|TW|CA|FR|NL|AU|RU|TR|IN|VN|TH|MY|PH|ID|BR|MX)\b/i);
+  if(m)return m[1].toUpperCase()==='UK'?'GB':m[1].toUpperCase();
+  return null;
+}
+const FLAGS={
+ CN:'<rect width="24" height="16" fill="#de2910"/><polygon points="6,3 6.8,5.2 9.2,5.2 7.2,6.7 8,9 6,7.5 4,9 4.8,6.7 2.8,5.2 5.2,5.2" fill="#ffde00"/>',
+ HK:'<rect width="24" height="16" fill="#de2910"/><circle cx="12" cy="8" r="2.6" fill="#fff"/><circle cx="12" cy="4.4" r="1.1" fill="#fff"/><circle cx="12" cy="11.6" r="1.1" fill="#fff"/><circle cx="8.4" cy="8" r="1.1" fill="#fff"/><circle cx="15.6" cy="8" r="1.1" fill="#fff"/>',
+ JP:'<rect width="24" height="16" fill="#fff"/><circle cx="12" cy="8" r="4.4" fill="#bc002d"/>',
+ SG:'<rect width="24" height="8" fill="#ef3340"/><rect y="8" width="24" height="8" fill="#fff"/><circle cx="7" cy="4" r="2.6" fill="#fff"/><circle cx="8.2" cy="4" r="2.2" fill="#ef3340"/>',
+ US:'<rect width="24" height="16" fill="#fff"/><g fill="#b22234"><rect y="0" width="24" height="2.3"/><rect y="4.6" width="24" height="2.3"/><rect y="9.2" width="24" height="2.3"/><rect y="13.8" width="24" height="2.2"/></g><rect width="10" height="8" fill="#3c3b6e"/>',
+ GB:'<rect width="24" height="16" fill="#012169"/><rect x="10" width="4" height="16" fill="#fff"/><rect y="6" width="24" height="4" fill="#fff"/><rect x="10.8" width="2.4" height="16" fill="#c8102e"/><rect y="6.8" width="24" height="2.4" fill="#c8102e"/>',
+ DE:'<rect width="24" height="16" fill="#ffce00"/><rect width="24" height="5.4" fill="#000"/><rect y="5.4" width="24" height="5.3" fill="#dd0000"/>',
+ KR:'<rect width="24" height="16" fill="#fff"/><path d="M12 4a4 4 0 0 1 0 8 2 2 0 0 1 0-4 2 2 0 0 0 0-4z" fill="#cd2e3a"/><path d="M12 12a4 4 0 0 1 0-8 2 2 0 0 1 0 4 2 2 0 0 0 0 4z" fill="#0047a0"/>',
+ TW:'<rect width="24" height="16" fill="#fe0000"/><rect width="12" height="8" fill="#000095"/><circle cx="6" cy="4" r="2.4" fill="#fff"/>',
+ CA:'<rect width="24" height="16" fill="#fff"/><rect width="6" height="16" fill="#ff0000"/><rect x="18" width="6" height="16" fill="#ff0000"/><polygon points="12,4 13.4,7 12.6,7.4 14,9.4 12.8,9.4 12,11.4 11.2,9.4 10,9.4 11.4,7.4 10.6,7" fill="#ff0000"/>',
+ FR:'<rect width="8" height="16" fill="#002654"/><rect x="8" width="8" height="16" fill="#fff"/><rect x="16" width="8" height="16" fill="#ed2939"/>',
+ NL:'<rect width="24" height="16" fill="#fff"/><rect width="24" height="5.4" fill="#ae1c28"/><rect y="10.6" width="24" height="5.4" fill="#21468b"/>',
+ AU:'<rect width="24" height="16" fill="#00247d"/><rect x="9" width="2.6" height="16" fill="#fff"/><rect y="6.4" width="24" height="3.2" fill="#fff"/><circle cx="18" cy="5" r="1" fill="#fff"/><circle cx="20" cy="11" r="1" fill="#fff"/><circle cx="15" cy="12" r="1" fill="#fff"/>',
+ RU:'<rect width="24" height="16" fill="#fff"/><rect y="5.4" width="24" height="5.3" fill="#0039a6"/><rect y="10.6" width="24" height="5.4" fill="#d52b1e"/>',
+ TR:'<rect width="24" height="16" fill="#e30a17"/><circle cx="10" cy="8" r="4.4" fill="#fff"/><circle cx="11.4" cy="8" r="3.6" fill="#e30a17"/><polygon points="15,5.6 15.6,7.4 17.5,7.4 16,8.6 16.5,10.4 15,9.2 13.5,10.4 14,8.6 12.5,7.4 14.4,7.4" fill="#fff"/>',
+ IN:'<rect width="24" height="16" fill="#fff"/><rect width="24" height="5.4" fill="#ff9933"/><rect y="10.6" width="24" height="5.4" fill="#138808"/><circle cx="12" cy="8" r="2.2" fill="none" stroke="#000080" stroke-width=".8"/>',
+ VN:'<rect width="24" height="16" fill="#da251d"/><polygon points="12,4 13,6.8 16,6.8 13.6,8.6 14.5,11.4 12,9.6 9.5,11.4 10.4,8.6 8,6.8 11,6.8" fill="#ffde00"/>',
+ TH:'<rect width="24" height="16" fill="#a51931"/><rect y="2.6" width="24" height="2.7" fill="#f4f5f8"/><rect y="5.3" width="24" height="5.4" fill="#2d2a4a"/><rect y="10.7" width="24" height="2.7" fill="#f4f5f8"/>',
+ MY:'<rect width="24" height="16" fill="#fff"/><g fill="#cc0001"><rect y="0" width="24" height="2"/><rect y="4" width="24" height="2"/><rect y="8" width="24" height="2"/><rect y="12" width="24" height="2"/></g><rect width="12" height="8" fill="#010066"/><circle cx="5" cy="4" r="2.2" fill="#ffcc00"/>',
+ PH:'<rect width="24" height="16" fill="#0038a8"/><rect y="8" width="24" height="8" fill="#ce1126"/><polygon points="0,0 11,8 0,16" fill="#fff"/>',
+ ID:'<rect width="24" height="16" fill="#fff"/><rect width="24" height="8" fill="#e70011"/>',
+ BR:'<rect width="24" height="16" fill="#009c3b"/><polygon points="12,2 22,8 12,14 2,8" fill="#fedf00"/><circle cx="12" cy="8" r="2.6" fill="#002776"/>',
+ MX:'<rect width="8" height="16" fill="#006847"/><rect x="8" width="8" height="16" fill="#fff"/><rect x="16" width="8" height="16" fill="#ce1126"/>'
+};
+function flagSVG(code,big){
+  const cls=big?'flag big':'flag';
+  if(!code||!FLAGS[code])return '<svg class="'+cls+'" viewBox="0 0 24 16" aria-label="未知地区"><rect width="24" height="16" rx="3" fill="#64748b"/><circle cx="12" cy="8" r="5" fill="none" stroke="#fff" stroke-width="1.2"/><ellipse cx="12" cy="8" rx="2.2" ry="5" fill="none" stroke="#fff" stroke-width="1"/><path d="M7 8h10" stroke="#fff" stroke-width="1"/></svg>';
+  return '<svg class="'+cls+'" viewBox="0 0 24 16" aria-label="'+code+'"><rect width="24" height="16" rx="3" fill="#fff"/>'+FLAGS[code]+'</svg>';
+}
+
+/* ---------- 状态卡：当前节点 ---------- */
+function updateStatusCard(){
+  if(!S)return;
+  const node=S.selectedNode||S.activeNode||null;
+  const hasNode=!!node;
+  $('toggle').checked=!!S.enabled;
+  $('toggle').disabled=!hasNode;
+  $('toggleWrap').classList.toggle('disabled',!hasNode);
+  $('svcTitle').textContent=S.enabled?'服务运行中':'服务未启用';
+  $('svcSub').textContent=hasNode?(S.enabled?'正在使用下方节点代理':'服务已停止，点击开关开启'):'未选择节点，开关暂不可用';
+  $('verBadge').innerHTML='<span class="pill '+(S.xrayRunning?'on':'off')+'">'+(S.xrayRunning?'Xray '+S.xrayVersion+' 运行中':'Xray 已停止')+'</span>';
+  const box=$('curNodeBox');
+  if(!hasNode){
+    box.classList.add('none');
+    $('curNodeName').innerHTML='未选择节点';
+    $('curNodeDetail').textContent='请先添加节点并点选一个，再开启服务';
+    $('curNodeSpeed').textContent='';
+  }else{
+    box.classList.remove('none');
+    const flag=flagSVG(inferCountry(node),true);
+    $('curNodeName').innerHTML=flag+' '+esc(node.name)+' <span class="pill on">使用中</span>';
+    $('curNodeDetail').textContent=node.address+':'+node.port+' · vmess · '+node.network+(node.tls?' · TLS':'')+' · '+(node.security||'auto');
+    $('curNodeSpeed').textContent=(node.latencyMs!=null?('延迟 '+node.latencyMs+' ms'):'未测速')+(node.speedKBps!=null?(' · 速度 '+fmtSpeed(node.speedKBps)):'');
+    $('curNodeSpeed').className='sp '+speedCls(node);
+  }
+  $('stLatency').textContent=S.latencyMs?S.latencyMs+' ms':'—';
+  $('stTraffic').textContent=fmtBytes(S.trafficBytes);
+  $('stUptime').textContent=S.uptime||'—';
+  $('stExtra').textContent='Socks 10808 · HTTP 10809 · 透明代理 12345 · Web 2019'+(S.lastFailover?' · 上次故障切换：'+S.lastFailover:'');
+  document.querySelectorAll('#modeSeg button').forEach(b=>b.classList.toggle('active',b.dataset.mode===S.mode));
+  $('modeHint').textContent=S.mode==='global'?'全局：除排除应用外全部走代理':'分应用：仅勾选的应用走代理';
+}
+async function refresh(){
+  try{S=await api('/api/status')}catch(e){$('verBadge').innerHTML='<span class="pill bad">后端未连接</span>';return}
+  updateStatusCard();
+  await loadNodes();
+}
+async function loadNodes(){
+  const d=await api('/api/nodes');NODES=d.nodes||[];
+  $('nodeCount').textContent=NODES.length+' 个';
+  const box=$('nodes');
+  if(!NODES.length){box.innerHTML='<div class="empty">还没有节点，点“+ 添加节点”导入 vmess 链接或订阅。</div>';return}
+  // 当前节点固定置顶，其余按测速结果排序（后端已排好）
+  const activeId=S&&(S.selectedNodeId||(S.selectedNode&&S.selectedNode.id)||(S.activeNode&&S.activeNode.id));
+  const sorted=[...NODES].sort((a,b)=>(a.id===activeId?0:1)-(b.id===activeId?0:1));
+  box.innerHTML=sorted.map((n,i)=>{
+    const active=n.id===activeId;
+    const spd=n.speedKBps!=null?fmtSpeed(n.speedKBps):'未测速';
+    const flag=flagSVG(inferCountry(n),false);
+    const country=inferCountry(n);
+    return `<div class="node ${active?'active':''} ${n.failed?'failed':''}" onclick="selectNode('${n.id}')">
+    <div class="nm">${active?'<span class="check">✓</span>':''}${flag}${i===0&&n.ok&&!active?'<span class="pill fast">最快</span>':''}${n.failed?'<span class="pill bad">不可用</span>':''}${esc(n.name)} ${active?'<span class="pill on">使用中</span>':''}${country?'':''}</div>
+    <div class="meta">${esc(n.address)}:${n.port} · ${esc(n.network)}${n.tls?' · TLS':''} · ${esc(n.security||'auto')}${country?' · '+country:''}</div>
+    <div class="foot"><span class="speed ${speedCls(n)}">${n.latencyMs!=null?n.latencyMs+' ms':'—'} · ${spd}</span>
+    <span style="flex:1"></span>
+    <button class="btn ghost small" onclick="event.stopPropagation();speedOne('${n.id}',this)">测速</button>
+    <button class="btn danger small" onclick="event.stopPropagation();delNode('${n.id}')">删除</button></div></div>`}).join('');
+}
+async function selectNode(id){
+  // 立即更新状态卡和列表选中态，不等后端返回
+  const n=NODES.find(x=>x.id===id);
+  if(n){if(S){S.selectedNode=n;S.selectedNodeId=id;S.activeNode=n}updateStatusCard();const d=await api('/api/nodes');NODES=d.nodes||[];const box=$('nodes');const activeId=id;const sorted=[...NODES].sort((a,b)=>(a.id===activeId?0:1)-(b.id===activeId?0:1));box.innerHTML=sorted.map(x=>{const active=x.id===activeId;const spd=x.speedKBps!=null?fmtSpeed(x.speedKBps):'未测速';const flag=flagSVG(inferCountry(x),false);const country=inferCountry(x);return `<div class="node ${active?'active':''} ${x.failed?'failed':''}" onclick="selectNode('${x.id}')"><div class="nm">${active?'<span class="check">✓</span>':''}${flag}${x.failed?'<span class="pill bad">不可用</span>':''}${esc(x.name)} ${active?'<span class="pill on">使用中</span>':''}</div><div class="meta">${esc(x.address)}:${x.port} · ${esc(x.network)}${x.tls?' · TLS':''} · ${esc(x.security||'auto')}${country?' · '+country:''}</div><div class="foot"><span class="speed ${speedCls(x)}">${x.latencyMs!=null?x.latencyMs+' ms':'—'} · ${spd}</span><span style="flex:1"></span><button class="btn ghost small" onclick="event.stopPropagation();speedOne('${x.id}',this)">测速</button><button class="btn danger small" onclick="event.stopPropagation();delNode('${x.id}')">删除</button></div></div>`}).join('')}
+  try{await api('/api/select','POST',{id});toast('已切换节点')}catch(e){toast('切换失败：'+e.message)}
+  refresh();
+}
+async function delNode(id){if(!confirm('确定删除这个节点吗？'))return;await api('/api/nodes?id='+encodeURIComponent(id),'DELETE');toast('已删除');refresh()}
+async function speedOne(id,btn){if(btn){btn.disabled=true;btn.textContent='测速中…'}try{const r=await api('/api/speedtest','POST',{id});toast(r.ok?('延迟 '+(r.latencyMs??'—')+' ms，速度 '+fmtSpeed(r.speedKBps)):('测速失败：'+(r.error||'')))}catch(e){toast('测速失败：'+e.message)}refresh()}
+async function testAll(){const b=$('btnTestAll');b.disabled=true;b.textContent='测速中…';try{await api('/api/testall','POST',{});toast('全部节点测速完成，已按速度排序')}catch(e){toast('测速失败：'+e.message)}b.disabled=false;b.textContent='一键测速';refresh()}
+async function autoSelect(){const b=$('btnAuto');b.disabled=true;b.textContent='选择中…';try{const r=await api('/api/autoselect','POST',{});toast(r.ok?('已切换到最快节点：'+r.node.name):('自动选择失败：'+(r.error||'')))}catch(e){toast('失败：'+e.message)}b.disabled=false;b.textContent='自动选最快';refresh()}
+$('toggle').addEventListener('change',async e=>{
+  if(!S||!(S.selectedNode||S.activeNode)){toast('请先添加并选择一个节点');e.target.checked=false;return}
+  try{const r=await api('/api/toggle','POST',{enabled:e.target.checked});if(!r.ok){toast('失败：'+(r.error||''));e.target.checked=!e.target.checked}else toast(e.target.checked?'服务已开启':'服务已停止')}catch(err){toast('失败：'+err.message);e.target.checked=!e.target.checked}refresh()});
+document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=async()=>{try{await api('/api/mode','POST',{mode:b.dataset.mode});toast('已切换到'+b.textContent)}catch(e){toast('切换失败：'+e.message)}refresh()});
+function openAdd(){$('addModal').classList.add('open')}
+function closeAdd(){$('addModal').classList.remove('open')}
+function showTab(t){['link','manual','sub'].forEach(x=>{$('tab'+x[0].toUpperCase()+x.slice(1)).classList.toggle('active',x===t);$('pane'+x[0].toUpperCase()+x.slice(1)).style.display=x===t?'block':'none'})}
+async function importText(){const t=$('vmessText').value.trim();if(!t)return toast('请先粘贴 vmess:// 链接');try{const r=await api('/api/import','POST',{text:t});toast('成功添加 '+r.added+' 个节点（共解析 '+r.total+' 个）');$('vmessText').value='';closeAdd();refresh()}catch(e){toast('导入失败：'+e.message)}}
+async function addManual(){
+  const n={name:$('fName').value.trim()||$('fAddr').value.trim(),address:$('fAddr').value.trim(),port:parseInt($('fPort').value)||0,uuid:$('fUuid').value.trim(),alterId:parseInt($('fAid').value)||0,security:$('fSec').value,network:$('fNet').value,wsPath:$('fPath').value.trim(),wsHost:$('fHost').value.trim(),tls:$('fTls').value==='1',sni:$('fHost').value.trim()};
+  if(!n.address||!n.port||!n.uuid)return toast('地址、端口、UUID 不能为空');
+  try{await api('/api/nodes','POST',n);toast('节点已添加');closeAdd();refresh()}catch(e){toast('添加失败：'+e.message)}
+}
+async function importSub(){const u=$('subUrl').value.trim();if(!u)return toast('请先填写订阅链接');try{const r=await api('/api/subscribe','POST',{url:u});toast('订阅导入完成，新增 '+r.added+' 个节点');closeAdd();refresh()}catch(e){toast('订阅失败：'+e.message)}}
+
+/* ---------- 分应用：图标 / 应用名 / 系统筛选 ---------- */
+function avatarColor(pkg){let h=0;for(let i=0;i<pkg.length;i++)h=(h*31+pkg.charCodeAt(i))>>>0;const hues=[210,260,160,20,340,190,280,0];return 'hsl('+hues[h%hues.length]+' 60% 45%)'}
+function appIconHTML(a){
+  const first=(a.label||a.package||'?').trim().charAt(0)||'?';
+  if(a.hasIcon&&a.iconUrl){
+    return '<img class="appicon" src="'+esc(a.iconUrl)+'" alt="" loading="lazy" onerror="this.outerHTML=\'<span class=&quot;avatar&quot; style=&quot;background:'+avatarColor(a.package)+'&quot;>'+esc(first)+'</span>\'">';
+  }
+  return '<span class="avatar" style="background:'+avatarColor(a.package)+'">'+esc(first)+'</span>';
+}
+function setAppFilter(f,btn){APPFILTER=f;document.querySelectorAll('#appTabs button').forEach(b=>b.classList.toggle('active',b===btn));renderApps()}
+async function loadAppsData(){
+  try{const d=await api('/api/apps');APPS=d.installed||[];SEL=new Set(d.apps||[]);EXC=d.excluded||[];$('excluded').value=EXC.join('\n');renderApps()}catch(e){$('apps').innerHTML='<div class="empty">应用列表加载失败（需在手机上运行）</div>'}
+}
+function renderApps(){
+  const q=($('appSearch').value||'').toLowerCase();
+  const list=APPS.filter(a=>{
+    if(APPFILTER==='user'&&a.system)return false;
+    if(APPFILTER==='system'&&!a.system)return false;
+    if(!q)return true;
+    return (a.label||'').toLowerCase().includes(q)||a.package.toLowerCase().includes(q);
+  });
+  const sysCount=APPS.filter(a=>a.system).length;
+  $('appCount').textContent='已选 '+SEL.size+' 个 / 共 '+APPS.length+' 个（系统 '+sysCount+' 个）';
+  $('apps').innerHTML=list.slice(0,400).map(a=>`<label class="appitem">${appIconHTML(a)}<input type="checkbox" data-pkg="${esc(a.package)}" ${SEL.has(a.package)?'checked':''} onchange="toggleApp('${esc(a.package)}',this.checked)"><span class="grow"><span class="lb">${esc(a.label)}${a.system?' <span class="pill sys">系统</span>':''}</span><br><span class="pk">${esc(a.package)}${a.uid?' · UID '+a.uid:''}</span></span></label>`).join('')||'<div class="empty">没有匹配的应用</div>';
+}
+function toggleApp(p,on){on?SEL.add(p):SEL.delete(p);$('appCount').textContent='已选 '+SEL.size+' 个 / 共 '+APPS.length+' 个'}
+async function saveApps(){try{await api('/api/apps','POST',{selected:[...SEL]});toast('应用选择已保存')}catch(e){toast('保存失败：'+e.message)}}
+async function saveExcluded(){const list=$('excluded').value.split('\n').map(s=>s.trim()).filter(Boolean);try{await api('/api/apps','POST',{excluded:list});toast('排除列表已保存')}catch(e){toast('保存失败：'+e.message)}}
+async function exportBackup(){try{const r=await fetch('/api/backup');const b=await r.blob();const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='v2ray-ksu-backup.json';a.click();toast('备份已下载')}catch(e){toast('导出失败：'+e.message)}}
+async function importBackupFile(inp){const f=inp.files[0];if(!f)return;try{const t=await f.text();const j=JSON.parse(t);const r=await api('/api/backup','POST',j);toast('备份已导入，节点 '+r.nodes+' 个');refresh()}catch(e){toast('导入失败：'+e.message)}inp.value=''}
+async function loadLogs(){try{const d=await api('/api/logs');$('logs').textContent=d.logs||'（暂无日志）'}catch(e){$('logs').textContent='日志加载失败：'+e.message}}
+refresh();loadAppsData();
+</script>
+</body>
+</html>
