@@ -2328,7 +2328,10 @@ func apiSelect(w http.ResponseWriter, r *http.Request) {
 		}
 		applyIptables()
 	}
-	writeJSONResp(w, map[string]interface{}{"ok": true, "activeNodeId": req.ID, "selectedNodeId": req.ID, "selectedNode": findNode(nodes, req.ID)})
+	writeJSONResp(w, map[string]interface{}{"ok": true, "activeNodeId": req.ID, "selectedNodeId": req.ID, "selectedNode": func() *Node {
+		sel := findNode(nodes, req.ID)
+		return sel
+	}()})
 }
 
 func apiSpeedtest(w http.ResponseWriter, r *http.Request) {
@@ -2431,7 +2434,9 @@ func apiAutoSelect(w http.ResponseWriter, r *http.Request) {
 		}
 		applyIptables()
 	}
-	writeJSONResp(w, map[string]interface{}{"ok": true, "node": best, "score": scoreOf(best)})
+	writeJSONResp(w, map[string]interface{}{"ok": true, "node": func() Node {
+		return best
+	}(), "score": scoreOf(best)})
 }
 
 // apiRules：自定义域名规则的增删改查。
